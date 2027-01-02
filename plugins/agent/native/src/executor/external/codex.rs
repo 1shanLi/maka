@@ -527,6 +527,17 @@ impl Turn {
             .get("turnId")
             .or_else(|| p.pointer("/turn/id"))
             .and_then(Value::as_str);
+        let compaction_turn_matches = turn.is_none() || turn == Some(self.turn.as_str());
+        // thread/compacted is thread-scoped and may omit turnId; accept missing or matching turnId.
+        if compaction_turn_matches
+            && (method == "thread/compacted"
+                || (method == "item/completed"
+                    && p.pointer("/item/type").and_then(Value::as_str)
+                        == Some("contextCompaction")))
+        {
+            output.context_compacted();
+            return Ok(None);
+        }
         if turn != Some(self.turn.as_str()) {
             // Resume emits the previous turn's cumulative usage before the new
             // turn starts. Retain it to report this turn's difference.
@@ -610,6 +621,7 @@ impl Turn {
                             | "reasoning"
                             | "plan"
                             | "functionCallOutput"
+                            | "contextCompaction"
                     )
                 {
                     if method == "item/started" {
@@ -783,7 +795,9 @@ impl Turn {
             "thread/tokenUsage/updated" if self.presentation => {
                 if self.context
                     && let (Some(used), Some(window)) = (
-                        p.pointer("/tokenUsage/last/totalTokens")
+                        // OpenAI/Codex inputTokens already includes cachedInputTokens;
+                        // totalTokens mixes output/reasoning tokens that are not retained in context.
+                        p.pointer("/tokenUsage/last/inputTokens")
                             .and_then(Value::as_u64),
                         p.pointer("/tokenUsage/modelContextWindow")
                             .and_then(Value::as_u64)
@@ -1679,6 +1693,257 @@ mod tests {
             replay(&request, &binding, &mut input, &mut stream, &NoopSink)
                 .await
                 .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn codex_native_compaction_events_bypass_turn_filter_and_reasoning_does_not_false_trigger()
+     {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Default)]
+        struct RecordingSink {
+            compacted: AtomicUsize,
+            context_used: std::sync::Mutex<Vec<u64>>,
+        }
+        impl OutputSink for RecordingSink {
+            fn context_compacted(&self) {
+                self.compacted.fetch_add(1, Ordering::SeqCst);
+            }
+            fn emit(&self, output: Output) -> BoxFuture<'_, Result<(), Error>> {
+                if let Output::ContextUsage(usage) = output {
+                    self.context_used.lock().unwrap().push(usage.used);
+                }
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let make_turn = |turn_id: &str| Turn {
+            thread: "thread-1".into(),
+            turn: turn_id.into(),
+            messages: Default::default(),
+            final_message_id: None,
+            presentation: true,
+            context: true,
+            model: Some("gpt-5.4".into()),
+            clock: None,
+            fresh_thread: true,
+            usage_baseline: None,
+            usage: None,
+        };
+
+        let sink = RecordingSink::default();
+        let mut turn1 = make_turn("turn-1");
+        turn1
+            .event(
+                serde_json::json!({
+                    "method": "thread/tokenUsage/updated",
+                    "params": {
+                        "threadId": "thread-1",
+                        "turnId": "turn-1",
+                        "tokenUsage": {
+                            "modelContextWindow": 200_000,
+                            "last": {
+                                "inputTokens": 12_000,
+                                "cachedInputTokens": 8_000,
+                                "outputTokens": 20_500,
+                                "reasoningOutputTokens": 20_000,
+                                "totalTokens": 32_500
+                            }
+                        }
+                    }
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+
+        let mut turn2 = make_turn("turn-2");
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "thread/tokenUsage/updated",
+                    "params": {
+                        "threadId": "thread-1",
+                        "turnId": "turn-2",
+                        "tokenUsage": {
+                            "modelContextWindow": 200_000,
+                            "last": {
+                                "inputTokens": 14_000,
+                                "cachedInputTokens": 10_000,
+                                "outputTokens": 200,
+                                "reasoningOutputTokens": 0,
+                                "totalTokens": 14_200
+                            }
+                        }
+                    }
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+
+        let recorded = sink.context_used.lock().unwrap().clone();
+        assert_eq!(recorded, vec![12_000, 14_000]);
+
+        let mut obs1 = journal::ContextCompactionObservation::default();
+        obs1.record_usage(recorded[0]);
+        let d1 = obs1.settle(None, true, true);
+        assert!(!d1.compacted);
+        assert_eq!(
+            d1.next_last_context_used,
+            journal::NextContextBaseline::Set(12_000)
+        );
+
+        let mut obs2 = journal::ContextCompactionObservation::default();
+        obs2.record_usage(recorded[1]);
+        let d2 = obs2.settle(Some(12_000), true, true);
+        assert!(!d2.compacted);
+
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "item/completed",
+                    "params": {
+                        "threadId": "thread-1",
+                        "turnId": "turn-2",
+                        "item": {"id": "cmp-1", "type": "contextCompaction"}
+                    }
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 1);
+
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "thread/compacted",
+                    "params": {"threadId": "thread-1"}
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 2);
+
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "thread/compacted",
+                    "params": {"threadId": "other-thread"}
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 2);
+
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "thread/compacted",
+                    "params": {"threadId": "thread-1", "turnId": "turn-1"}
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "item/completed",
+                    "params": {
+                        "threadId": "thread-1",
+                        "turnId": "turn-1",
+                        "item": {"id": "cmp-old", "type": "contextCompaction"}
+                    }
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 2);
+
+        turn2
+            .event(
+                serde_json::json!({
+                    "method": "thread/compacted",
+                    "params": {"threadId": "thread-1", "turnId": "turn-2"}
+                }),
+                &sink,
+            )
+            .await
+            .unwrap();
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn codex_replay_uses_pure_input_tokens_for_context_usage() {
+        #[derive(Default)]
+        struct CaptureSink(std::sync::Mutex<Vec<Output>>);
+        impl OutputSink for CaptureSink {
+            fn emit(&self, output: Output) -> BoxFuture<'_, Result<(), Error>> {
+                self.0.lock().unwrap().push(output);
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let cwd = "/workspace/demo";
+        let thread = "thread-1";
+        let turn = "turn-1";
+        let (request, binding) = test_request_and_binding(cwd, thread, turn);
+
+        let sent = vec![
+            serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            serde_json::json!({"jsonrpc":"2.0","method":"initialized","params":{}}),
+            serde_json::json!({"jsonrpc":"2.0","id":2,"method":"thread/start","params":{"cwd":cwd,"approvalPolicy":"never","sandbox":"danger-full-access"}}),
+            serde_json::json!({"jsonrpc":"2.0","id":3,"method":"turn/start","params":{"threadId":thread,"approvalPolicy":"never","sandboxPolicy":{"type":"dangerFullAccess"},"input":[{"type":"text","text":"hi"}]}}),
+        ];
+        let recv = vec![
+            serde_json::json!({"id":1,"result":{"userAgent":"maka/0.179.0"}}),
+            serde_json::json!({"id":2,"result":{"thread":{"id":thread},"approvalPolicy":"never","sandbox":{"type":"dangerFullAccess"}}}),
+            serde_json::json!({"id":3,"result":{"turn":{"id":turn}}}),
+            serde_json::json!({
+                "method": "thread/tokenUsage/updated",
+                "params": {
+                    "threadId": thread,
+                    "turnId": turn,
+                    "tokenUsage": {
+                        "modelContextWindow": 200_000,
+                        "last": {
+                            "inputTokens": 12_000,
+                            "cachedInputTokens": 8_000,
+                            "outputTokens": 20_500,
+                            "reasoningOutputTokens": 20_000,
+                            "totalTokens": 32_500
+                        }
+                    }
+                }
+            }),
+            serde_json::json!({
+                "method": "turn/completed",
+                "params": {"threadId": thread, "turn": {"id": turn, "status": "completed"}}
+            }),
+        ];
+
+        let sink = CaptureSink::default();
+        let mut input = jsonl_stream(&sent);
+        let mut stream = jsonl_stream(&recv);
+        let outcome = replay(&request, &binding, &mut input, &mut stream, &sink)
+            .await
+            .unwrap();
+        assert!(matches!(outcome, Outcome::Completed { .. }));
+        assert_eq!(
+            sink.0.lock().unwrap().as_slice(),
+            &[Output::ContextUsage(
+                maka_agent_facts::executor::ContextUsage {
+                    used: 12_000,
+                    window: std::num::NonZeroU64::new(200_000).unwrap(),
+                    model: None,
+                }
+            )]
         );
     }
 }

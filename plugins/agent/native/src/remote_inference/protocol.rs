@@ -190,6 +190,8 @@ pub(crate) enum ExternalClientFrame {
         supports_turn_usage_timing: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         supports_acp_protocol: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        supports_context_compacted: bool,
     },
     Steer {
         message: String,
@@ -224,6 +226,7 @@ pub(crate) enum ExternalServerFrame {
     AcpProtocol {
         version: u8,
     },
+    ContextCompacted,
     Completed(ExecutorOutcome),
     Failed {
         message: String,

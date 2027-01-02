@@ -28,9 +28,104 @@ pub(super) struct InstructionUpdate {
     pub text: String,
 }
 
-/// Minimum token drop (combined with >50% reduction) treated as external-executor
-/// internal compaction, triggering an instruction/hot-memory resend on the next turn.
-pub(super) const EXTERNAL_COMPACTION_MIN_DROP_TOKENS: u64 = 8_000;
+pub(crate) const EXTERNAL_COMPACTION_MIN_DROP_TOKENS: u64 = 8_000;
+
+pub(crate) fn is_compaction_cliff(prev_used: u64, curr_used: u64) -> bool {
+    curr_used > 0
+        && prev_used >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS
+        && curr_used < prev_used / 2
+        && prev_used.saturating_sub(curr_used) >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS
+}
+
+pub(crate) fn runtime_uses_cliff_fallback(runtime: &ExternalRuntime) -> bool {
+    // Claude Code emits explicit JSONL compact_boundary/microcompact_boundary events;
+    // heuristic cliff fallback would risk triggering an expensive false-positive bootstrap turn.
+    !matches!(runtime, ExternalRuntime::Native(NativeRuntime::Claude))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ContextCompactionObservation {
+    pub(crate) min_used: Option<u64>,
+    pub(crate) peak_used: u64,
+    pub(crate) final_used: u64,
+    pub(crate) intra_turn_cliff: bool,
+    pub(crate) native_compacted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NextContextBaseline {
+    Keep,
+    Clear,
+    Set(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ContextCompactionDecision {
+    pub(crate) compacted: bool,
+    pub(crate) next_last_context_used: NextContextBaseline,
+}
+
+impl ContextCompactionObservation {
+    pub(crate) fn record_usage(&mut self, used: u64) {
+        if used == 0 {
+            return;
+        }
+        if is_compaction_cliff(self.peak_used, used) {
+            self.intra_turn_cliff = true;
+            self.peak_used = used;
+        } else {
+            self.peak_used = self.peak_used.max(used);
+        }
+        self.min_used = Some(self.min_used.map_or(used, |min| min.min(used)));
+        self.final_used = used;
+    }
+
+    pub(crate) fn record_native_compaction(&mut self) {
+        self.native_compacted = true;
+        // Sever pre-compaction readings so a post-compaction zero/absent usage
+        // cannot write the stale high-water mark back as the new baseline.
+        self.final_used = 0;
+        self.peak_used = 0;
+    }
+
+    pub(crate) fn settle(
+        &self,
+        prev_used: Option<u64>,
+        allow_cliff: bool,
+        completed: bool,
+    ) -> ContextCompactionDecision {
+        if !completed {
+            return if self.native_compacted {
+                ContextCompactionDecision {
+                    compacted: true,
+                    next_last_context_used: NextContextBaseline::Clear,
+                }
+            } else {
+                ContextCompactionDecision {
+                    compacted: false,
+                    next_last_context_used: NextContextBaseline::Keep,
+                }
+            };
+        }
+        let cliff = allow_cliff
+            && (self.intra_turn_cliff
+                || prev_used
+                    .zip(self.min_used)
+                    .is_some_and(|(prev, min)| is_compaction_cliff(prev, min)));
+        let compacted = self.native_compacted || cliff;
+        let next_last_context_used = if self.final_used > 0 {
+            NextContextBaseline::Set(self.final_used)
+        } else if compacted {
+            NextContextBaseline::Clear
+        } else {
+            NextContextBaseline::Keep
+        };
+        ContextCompactionDecision {
+            compacted,
+            next_last_context_used,
+        }
+    }
+}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -55,6 +150,7 @@ pub(super) struct ProtocolSession {
     resource: Descriptor,
     snapshot: Option<SnapshotProof>,
     deferred_history_delivery: Option<history::ExternalHistoryDelivery>,
+    session_replaced: bool,
 }
 impl ProtocolSession {
     pub async fn load(
@@ -93,6 +189,7 @@ impl ProtocolSession {
             resource: owner.descriptor(),
             snapshot: owner.snapshot().cloned(),
             deferred_history_delivery: None,
+            session_replaced: false,
         })
     }
     #[cfg(test)]
@@ -119,6 +216,7 @@ impl ProtocolSession {
             resource: Descriptor { resource_ref: dir },
             snapshot: None,
             deferred_history_delivery: None,
+            session_replaced: false,
         }
     }
     pub fn observation(&self) -> runtime::Observation {
@@ -217,33 +315,43 @@ impl ProtocolSession {
         self.session.native_session = Some(id);
         self.session.instructions_digest = None;
         self.session.last_context_used = None;
+        self.session_replaced = true;
     }
 
-    /// Records the context-window token usage observed during a turn. When usage drops
-    /// sharply (`final_used < baseline / 2` and drop >= 8,000 tokens), assumes the external
-    /// executor compacted internally and clears `instructions_digest` so the next turn
-    /// re-delivers current instructions and Baka active memories.
-    pub async fn observe_context_usage(
+    pub fn was_session_replaced(&self) -> bool {
+        self.session_replaced
+    }
+
+    pub async fn observe_context_compaction(
         &mut self,
-        peak_used: u64,
-        final_used: u64,
+        observation: ContextCompactionObservation,
+        allow_cliff: bool,
+        completed: bool,
     ) -> Result<bool, Error> {
-        if final_used == 0 {
-            return Ok(false);
-        }
-        let baseline = self.session.last_context_used.unwrap_or(0).max(peak_used);
-        let cliff_dropped = baseline >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS
-            && final_used < baseline / 2
-            && baseline.saturating_sub(final_used) >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS;
-        if cliff_dropped {
+        let decision = observation.settle(self.session.last_context_used, allow_cliff, completed);
+        let mut changed = false;
+        if decision.compacted && self.session.instructions_digest.is_some() {
             self.session.instructions_digest = None;
+            changed = true;
         }
-        let changed = cliff_dropped || self.session.last_context_used != Some(final_used);
-        self.session.last_context_used = Some(final_used);
+        match decision.next_last_context_used {
+            NextContextBaseline::Keep => {}
+            NextContextBaseline::Clear => {
+                if self.session.last_context_used.take().is_some() {
+                    changed = true;
+                }
+            }
+            NextContextBaseline::Set(used) => {
+                if self.session.last_context_used != Some(used) {
+                    self.session.last_context_used = Some(used);
+                    changed = true;
+                }
+            }
+        }
         if changed {
             self.revision = Some(self.save(&self.session).await?);
         }
-        Ok(cliff_dropped)
+        Ok(decision.compacted)
     }
     async fn save(&self, session: &Session) -> Result<u64, Error> {
         let receipt = self
@@ -287,27 +395,134 @@ fn persistence(error: impl std::fmt::Display) -> Error {
 mod tests {
     use super::*;
 
-    fn should_invalidate(prev: Option<u64>, peak: u64, final_used: u64) -> bool {
-        if final_used == 0 {
-            return false;
+    fn observe_steps(steps: &[u64]) -> ContextCompactionObservation {
+        let mut obs = ContextCompactionObservation::default();
+        for &used in steps {
+            obs.record_usage(used);
         }
-        let baseline = prev.unwrap_or(0).max(peak);
-        baseline >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS
-            && final_used < baseline / 2
-            && baseline.saturating_sub(final_used) >= EXTERNAL_COMPACTION_MIN_DROP_TOKENS
+        obs
     }
 
     #[test]
-    fn context_usage_cliff_drop_triggers_instruction_resync() {
-        // Normal growth: never invalidates
-        assert!(!should_invalidate(Some(10_000), 14_000, 14_000));
-        // Small dip (< 50% or < 8,000 drop): never invalidates
-        assert!(!should_invalidate(Some(20_000), 20_000, 13_000));
-        assert!(!should_invalidate(Some(10_000), 10_000, 4_000));
-        // Cliff drop (> 50% AND >= 8,000 tokens): invalidates instructions_digest
-        assert!(should_invalidate(Some(24_000), 8_000, 8_000));
-        // Mid-turn compaction cliff (peak 30k -> final 9k): invalidates instructions_digest
-        assert!(should_invalidate(Some(12_000), 30_000, 9_000));
+    fn context_usage_cliff_drop_and_mid_turn_rebound_trigger_resync() {
+        assert!(
+            !observe_steps(&[14_000])
+                .settle(Some(10_000), true, true)
+                .compacted
+        );
+        assert!(
+            !observe_steps(&[13_000])
+                .settle(Some(20_000), true, true)
+                .compacted
+        );
+        assert!(
+            !observe_steps(&[4_000])
+                .settle(Some(10_000), true, true)
+                .compacted
+        );
+
+        let cross = observe_steps(&[8_000]).settle(Some(24_000), true, true);
+        assert!(cross.compacted);
+        assert_eq!(
+            cross.next_last_context_used,
+            NextContextBaseline::Set(8_000)
+        );
+
+        let mid_rebound = observe_steps(&[110_000, 160_000, 45_000, 68_000, 95_000]).settle(
+            Some(100_000),
+            true,
+            true,
+        );
+        assert!(mid_rebound.compacted);
+        assert_eq!(
+            mid_rebound.next_last_context_used,
+            NextContextBaseline::Set(95_000)
+        );
+
+        let cross_rebound = observe_steps(&[30_000, 75_000]).settle(Some(120_000), true, true);
+        assert!(cross_rebound.compacted);
+        assert_eq!(
+            cross_rebound.next_last_context_used,
+            NextContextBaseline::Set(75_000)
+        );
+    }
+
+    #[test]
+    fn failed_turn_preserves_baseline_unless_native_compaction_occurred() {
+        let failed_low = observe_steps(&[5_000]).settle(Some(120_000), true, false);
+        assert!(!failed_low.compacted);
+        assert_eq!(failed_low.next_last_context_used, NextContextBaseline::Keep);
+
+        let empty_completed = observe_steps(&[0]).settle(Some(120_000), true, true);
+        assert!(!empty_completed.compacted);
+        assert_eq!(
+            empty_completed.next_last_context_used,
+            NextContextBaseline::Keep
+        );
+
+        let mut failed_native = observe_steps(&[120_000]);
+        failed_native.record_native_compaction();
+        let decided = failed_native.settle(Some(120_000), true, false);
+        assert!(decided.compacted);
+        assert_eq!(decided.next_last_context_used, NextContextBaseline::Clear);
+    }
+
+    #[test]
+    fn claude_runtime_uses_native_events_without_cliff_fallback() {
+        assert!(!runtime_uses_cliff_fallback(&ExternalRuntime::Native(
+            NativeRuntime::Claude
+        )));
+        assert!(runtime_uses_cliff_fallback(&ExternalRuntime::Native(
+            NativeRuntime::Codex
+        )));
+        assert!(runtime_uses_cliff_fallback(&ExternalRuntime::Native(
+            NativeRuntime::Antigravity
+        )));
+
+        let drop_only = observe_steps(&[40_000]).settle(Some(160_000), false, true);
+        assert!(!drop_only.compacted);
+        assert_eq!(
+            drop_only.next_last_context_used,
+            NextContextBaseline::Set(40_000)
+        );
+
+        let mut native_no_usage = ContextCompactionObservation::default();
+        native_no_usage.record_native_compaction();
+        let decided = native_no_usage.settle(Some(160_000), false, true);
+        assert!(decided.compacted);
+        assert_eq!(decided.next_last_context_used, NextContextBaseline::Clear);
+    }
+
+    #[test]
+    fn native_compaction_severs_pre_compaction_usage_and_prevents_next_turn_double_trigger() {
+        let mut obs = ContextCompactionObservation::default();
+        obs.record_usage(160_000);
+        obs.record_usage(0);
+        obs.record_native_compaction();
+        let compact_turn = obs.settle(Some(140_000), true, true);
+        assert!(compact_turn.compacted);
+        assert_eq!(
+            compact_turn.next_last_context_used,
+            NextContextBaseline::Clear
+        );
+
+        let next_turn = observe_steps(&[40_000]).settle(None, true, true);
+        assert!(!next_turn.compacted);
+        assert_eq!(
+            next_turn.next_last_context_used,
+            NextContextBaseline::Set(40_000)
+        );
+
+        let mut with_post_usage = ContextCompactionObservation::default();
+        with_post_usage.record_usage(160_000);
+        with_post_usage.record_native_compaction();
+        with_post_usage.record_usage(45_000);
+        let settled = with_post_usage.settle(Some(140_000), true, true);
+        assert!(settled.compacted);
+        assert_eq!(
+            settled.next_last_context_used,
+            NextContextBaseline::Set(45_000)
+        );
     }
 
     #[test]
@@ -327,5 +542,105 @@ mod tests {
         // Refreshed memory snapshot => different digest (triggers delta resend)
         let digest2 = instruction_digest(Some("Base\n\n[m_11111111 | 2026-12-20] Rule B"));
         assert_ne!(digest1, digest2);
+    }
+
+    #[tokio::test]
+    async fn protocol_session_persists_compaction_and_tracks_replace_session() {
+        use maka_event_log::{
+            ROOT_MIGRATIONS, RootStore,
+            root::{RootNamespaces, RootOwner},
+        };
+
+        struct DummyBinding;
+        impl TaskBinding for DummyBinding {
+            fn observation_retired(&self) -> CancellationToken {
+                CancellationToken::new()
+            }
+            fn owner_stop(&self) -> CancellationToken {
+                CancellationToken::new()
+            }
+            fn admitted_steering_batches(&self) -> BoxFuture<'_, Result<u64, Error>> {
+                Box::pin(async { Ok(0) })
+            }
+            fn stop_requested(&self) -> BoxFuture<'_, Result<bool, Error>> {
+                Box::pin(async { Ok(false) })
+            }
+            fn closed(&self, _: Outcome) -> BoxFuture<'_, Result<(), Error>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn cleanup(
+                &self,
+                _: maka_plugin_core::operation::OperationCleanup,
+            ) -> BoxFuture<'_, Result<(), Error>> {
+                Box::pin(async { Ok(()) })
+            }
+            fn bound(&self, _: NativeBinding) -> BoxFuture<'_, Result<(), Error>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let root_owner = Arc::new(
+            RootOwner::create(
+                &dir.path().join("root"),
+                &RootNamespaces {
+                    ownership: dir.path().join("ownership"),
+                    control: dir.path().join("control"),
+                },
+            )
+            .unwrap(),
+        );
+        let store = Arc::new(RootStore::open(root_owner, ROOT_MIGRATIONS).await.unwrap());
+        let storage = Storage::new(
+            store,
+            "test/".into(),
+            maka_plugin_core::storage::Namespace::new(
+                "maka.agent.external",
+                maka_plugin_core::scope::Scope::Profile,
+            )
+            .unwrap(),
+        );
+        let mut journal = ProtocolSession::for_test(
+            storage,
+            Arc::new(DummyBinding),
+            CancellationToken::new(),
+            Some("native-1".into()),
+            dir.path().join("resource"),
+        );
+
+        let update = journal.instruction_update(Some("System rules")).unwrap();
+        journal.confirm_instructions(update).await.unwrap();
+        assert!(journal.has_delivered_instructions());
+
+        assert!(
+            !journal
+                .observe_context_compaction(observe_steps(&[120_000]), true, true)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !journal
+                .observe_context_compaction(observe_steps(&[5_000]), true, false)
+                .await
+                .unwrap()
+        );
+        assert_eq!(journal.session.last_context_used, Some(120_000));
+        assert!(journal.has_delivered_instructions());
+
+        assert!(
+            journal
+                .observe_context_compaction(observe_steps(&[160_000, 40_000, 95_000]), true, true)
+                .await
+                .unwrap()
+        );
+        assert!(!journal.has_delivered_instructions());
+        assert_eq!(journal.session.last_context_used, Some(95_000));
+
+        assert!(!journal.was_session_replaced());
+        journal.replace_session("native-2".into());
+        assert!(journal.was_session_replaced());
+        assert_eq!(journal.native_session(), Some("native-2"));
+        assert_eq!(journal.session.last_context_used, None);
+        assert!(!journal.has_delivered_instructions());
     }
 }

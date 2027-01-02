@@ -1521,9 +1521,11 @@ mod tests {
             fx.owner.executors.memory_refresh().expect(
                 "work-host ExternalMemoryRefresh must exist even when local_external is None",
             );
+        let mut turn1 = crate::executor::external::ContextCompactionObservation::default();
+        turn1.record_usage(24_000);
         assert!(
             !refresh
-                .observe_remote_context_usage(&baka, 24_000, 24_000)
+                .observe_remote_context_usage(&baka, turn1, true, true)
                 .await,
             "initial high usage is not a cliff drop"
         );
@@ -1531,9 +1533,11 @@ mod tests {
             !refresh.peek(&baka).await,
             "normal usage must not set refresh flag"
         );
+        let mut turn2 = crate::executor::external::ContextCompactionObservation::default();
+        turn2.record_usage(8_000);
         assert!(
             refresh
-                .observe_remote_context_usage(&baka, 8_000, 8_000)
+                .observe_remote_context_usage(&baka, turn2, true, true)
                 .await,
             "24k -> 8k drop must trigger work-host remote compaction refresh"
         );
@@ -2284,14 +2288,18 @@ mod tests {
             .executors
             .memory_refresh()
             .expect("external memory refresh tracker");
+        let mut turn1 = crate::executor::external::ContextCompactionObservation::default();
+        turn1.record_usage(24_000);
         assert!(
             !refresh
-                .observe_remote_context_usage(&baka, 24_000, 24_000)
+                .observe_remote_context_usage(&baka, turn1, true, true)
                 .await
         );
+        let mut turn2 = crate::executor::external::ContextCompactionObservation::default();
+        turn2.record_usage(6_000);
         assert!(
             refresh
-                .observe_remote_context_usage(&baka, 6_000, 6_000)
+                .observe_remote_context_usage(&baka, turn2, true, true)
                 .await
         );
         let refreshed = fx
@@ -2331,14 +2339,18 @@ mod tests {
             .executors
             .memory_refresh()
             .expect("refresh tracker");
+        let mut turn3 = crate::executor::external::ContextCompactionObservation::default();
+        turn3.record_usage(20_000);
         assert!(
             !refresh2
-                .observe_remote_context_usage(&baka, 20_000, 20_000)
+                .observe_remote_context_usage(&baka, turn3, true, true)
                 .await
         );
+        let mut turn4 = crate::executor::external::ContextCompactionObservation::default();
+        turn4.record_usage(4_000);
         assert!(
             refresh2
-                .observe_remote_context_usage(&baka, 4_000, 4_000)
+                .observe_remote_context_usage(&baka, turn4, true, true)
                 .await
         );
         let _ = send_and_wait(

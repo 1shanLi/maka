@@ -181,6 +181,7 @@ pub trait OutputSink: Send + Sync {
     /// Optional live hints. These do not consume output indexes or participate in spool replay.
     fn commentary(&self, _completed_text: &str) {}
     fn current_plan_item(&self, _item: Option<&str>) {}
+    fn context_compacted(&self) {}
 
     fn turn_usage(
         &self,

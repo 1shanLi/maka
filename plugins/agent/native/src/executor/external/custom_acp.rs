@@ -2909,9 +2909,15 @@ async fn run_v1(
 
     // Route the v1 PromptResponse through connection.events via on_receiving_result so
     // every preceding session/update notification is projected in wire order before finish().
+    let active_model = current_v1_model(&config_options).or_else(|| {
+        request["model"]
+            .as_str()
+            .filter(|m| *m != DEFAULT_MODEL_ID)
+            .map(str::to_owned)
+    });
     let observation = journal.observation();
     observation.turn_started();
-    let mut projection = V1TurnProjection::new(session_id.clone());
+    let mut projection = V1TurnProjection::new(session_id.clone(), active_model);
     projection.clock = Some(crate::model_time::ModelTime::new());
     let tx = connection.send.clone();
     connection
@@ -3013,8 +3019,19 @@ async fn run_v1(
     Ok(outcome)
 }
 
+fn current_v1_model(options: &[acp_v1::SessionConfigOption]) -> Option<String> {
+    options
+        .iter()
+        .find(|opt| opt.category == Some(acp_v1::SessionConfigOptionCategory::Model))
+        .and_then(|opt| match &opt.kind {
+            acp_v1::SessionConfigKind::Select(select) => Some(select.current_value.0.to_string()),
+            _ => None,
+        })
+}
+
 struct V1TurnProjection {
     session_id: String,
+    model: Option<String>,
     clock: Option<crate::model_time::ModelTime>,
     active_message: Option<String>,
     last_message_id: Option<String>,
@@ -3023,9 +3040,10 @@ struct V1TurnProjection {
 }
 
 impl V1TurnProjection {
-    fn new(session_id: String) -> Self {
+    fn new(session_id: String, model: Option<String>) -> Self {
         Self {
             session_id,
+            model,
             clock: None,
             active_message: None,
             last_message_id: None,
@@ -3198,6 +3216,11 @@ impl V1TurnProjection {
                     .await?;
                 }
             }
+            acp_v1::SessionUpdate::ConfigOptionUpdate(update) => {
+                if let Some(model) = current_v1_model(&update.config_options) {
+                    self.model = Some(model);
+                }
+            }
             acp_v1::SessionUpdate::SessionInfoUpdate(info) => {
                 if let Some(title) = info
                     .title
@@ -3205,6 +3228,16 @@ impl V1TurnProjection {
                     .and_then(|raw| maka_session_title::normalize(raw))
                 {
                     sink.emit(Output::SessionTitle { title }).await?;
+                }
+            }
+            acp_v1::SessionUpdate::UsageUpdate(usage) => {
+                if let Some(window) = std::num::NonZeroU64::new(usage.size) {
+                    sink.emit(Output::ContextUsage(ContextUsage {
+                        used: usage.used,
+                        window,
+                        model: self.model.clone(),
+                    }))
+                    .await?;
                 }
             }
             _ => {}
@@ -3487,8 +3520,20 @@ pub(super) async fn replay(
                 return Err(Error::Unknown);
             }
             let prompt_id = &prompt_ids[0];
-            let mut projection = V1TurnProjection::new(session.to_owned());
+            let initial_model = requested_model
+                .filter(|m| *m != DEFAULT_MODEL_ID)
+                .map(str::to_owned);
+            let mut projection = V1TurnProjection::new(session.to_owned(), initial_model);
             while let Some(row) = stream.next().await? {
+                if let Some(result) = row.get("result")
+                    && let Some(options) = result.get("configOptions")
+                    && let Ok(parsed) =
+                        serde_json::from_value::<Vec<acp_v1::SessionConfigOption>>(options.clone())
+                    && let Some(model) = current_v1_model(&parsed)
+                {
+                    projection.model = Some(model);
+                }
+
                 if !setup_done {
                     if row.get("id") == last_setup_id.as_ref() && row.get("result").is_some() {
                         setup_done = true;
@@ -3863,7 +3908,7 @@ rl.on('line', (line) => {
 
     #[tokio::test]
     async fn custom_acp_v1_and_v2_live_projections_report_model_time_and_deduct_tool_wait() {
-        let mut v1 = V1TurnProjection::new("s_v1".into());
+        let mut v1 = V1TurnProjection::new("s_v1".into(), None);
         let v1_started = std::time::Instant::now();
         v1.clock = Some(crate::model_time::ModelTime::new());
         let v1_sink = TimedUsageSink::default();
@@ -4462,7 +4507,7 @@ rl.on('line', (line) => {
         })
         .expect("send v1 prompt");
 
-        let mut projection = V1TurnProjection::new(session_id);
+        let mut projection = V1TurnProjection::new(session_id, None);
         let sink = VecSink(tokio::sync::Mutex::new(Vec::new()));
         let response = loop {
             tokio::select! {
@@ -5073,5 +5118,142 @@ rl.on('line', (line) => {
         assert!(is_session_missing_error(&typed_missing, "s_1"));
         let missing_err = sdk::Error::new(-32002, "Session not found");
         assert!(is_session_missing_error(&missing_err, "s_1"));
+    }
+
+    #[tokio::test]
+    async fn custom_acp_v1_projection_emits_context_usage_updates() {
+        let mut v1 = V1TurnProjection::new("s_v1".into(), Some("v1-pro".into()));
+        let sink = VecSink(tokio::sync::Mutex::new(Vec::new()));
+
+        v1.handle(
+            acp_v1::SessionNotification::new(
+                "s_v1",
+                acp_v1::SessionUpdate::UsageUpdate(acp_v1::UsageUpdate::new(42_000, 200_000)),
+            ),
+            &sink,
+        )
+        .await
+        .unwrap();
+        v1.handle(
+            acp_v1::SessionNotification::new(
+                "s_v1",
+                acp_v1::SessionUpdate::UsageUpdate(acp_v1::UsageUpdate::new(10_000, 0)),
+            ),
+            &sink,
+        )
+        .await
+        .unwrap();
+
+        let events = sink.0.lock().await;
+        assert_eq!(
+            events.as_slice(),
+            &[Output::ContextUsage(ContextUsage {
+                used: 42_000,
+                window: std::num::NonZeroU64::new(200_000).unwrap(),
+                model: Some("v1-pro".into()),
+            })]
+        );
+    }
+
+    #[tokio::test]
+    async fn custom_acp_v1_replay_matches_live_default_model_and_usage_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let write_streams = |name: &str, ins: &[Value], outs: &[Value]| {
+            let in_path = dir.path().join(format!("{name}.in.jsonl"));
+            let out_path = dir.path().join(format!("{name}.out.jsonl"));
+            let to_lines = |rows: &[Value]| {
+                rows.iter()
+                    .map(|v| serde_json::to_string(v).unwrap())
+                    .collect::<Vec<_>>()
+                    .join(
+                        "
+",
+                    )
+                    + "
+"
+            };
+            std::fs::write(&in_path, to_lines(ins)).unwrap();
+            std::fs::write(&out_path, to_lines(outs)).unwrap();
+            (
+                replay::Stream::new(
+                    std::fs::File::open(&in_path).unwrap(),
+                    CancellationToken::new(),
+                    CancellationToken::new(),
+                ),
+                replay::Stream::new(
+                    std::fs::File::open(&out_path).unwrap(),
+                    CancellationToken::new(),
+                    CancellationToken::new(),
+                ),
+            )
+        };
+
+        let session = "s_v1_default";
+        let config_options = vec![
+            acp_v1::SessionConfigOption::select(
+                "model",
+                "Model",
+                "v1-pro",
+                vec![acp_v1::SessionConfigSelectOption::new("v1-pro", "V1 Pro")],
+            )
+            .category(acp_v1::SessionConfigOptionCategory::Model),
+        ];
+        let usage_update = acp_v1::SessionNotification::new(
+            session,
+            acp_v1::SessionUpdate::UsageUpdate(acp_v1::UsageUpdate::new(42_000, 200_000)),
+        );
+        let msg_chunk = acp_v1::SessionNotification::new(
+            session,
+            acp_v1::SessionUpdate::AgentMessageChunk(acp_v1::ContentChunk::new(
+                acp_v1::ContentBlock::from("hello v1"),
+            )),
+        );
+
+        let active_model = current_v1_model(&config_options);
+        assert_eq!(active_model.as_deref(), Some("v1-pro"));
+        let mut live = V1TurnProjection::new(session.into(), active_model);
+        let live_sink = VecSink(tokio::sync::Mutex::new(Vec::new()));
+        live.handle(usage_update.clone(), &live_sink).await.unwrap();
+        live.handle(msg_chunk.clone(), &live_sink).await.unwrap();
+        let live_outcome = live
+            .finish_with_response(
+                acp_v1::PromptResponse::new(acp_v1::StopReason::EndTurn),
+                &live_sink,
+            )
+            .await
+            .unwrap();
+        let live_events = live_sink.0.lock().await.clone();
+
+        let v1_in = [
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+            json!({"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/"}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":session,"prompt":[{"type":"text","text":"hi"}]}}),
+        ];
+        let v1_out = [
+            json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}),
+            json!({"jsonrpc":"2.0","id":2,"result":{"sessionId":session,"configOptions":serde_json::to_value(&config_options).unwrap()}}),
+            json!({"jsonrpc":"2.0","method":"session/update","params":serde_json::to_value(&usage_update).unwrap()}),
+            json!({"jsonrpc":"2.0","method":"session/update","params":serde_json::to_value(&msg_chunk).unwrap()}),
+            json!({"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}),
+        ];
+
+        let (mut in_stream, mut out_stream) = write_streams("v1_default", &v1_in, &v1_out);
+        let replay_sink = VecSink(tokio::sync::Mutex::new(Vec::new()));
+        let replay_outcome = replay(
+            Some(DEFAULT_MODEL_ID),
+            session,
+            1,
+            0,
+            &mut in_stream,
+            &mut out_stream,
+            &replay_sink,
+        )
+        .await
+        .unwrap();
+        assert!(replay::same_outcome(&live_outcome, &replay_outcome));
+        assert_eq!(
+            serde_json::to_value(&live_events).unwrap(),
+            serde_json::to_value(replay_sink.0.lock().await.as_slice()).unwrap()
+        );
     }
 }

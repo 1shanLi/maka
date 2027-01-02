@@ -994,6 +994,15 @@ impl LiveTurn<'_> {
         if row.get("isSidechain").and_then(Value::as_bool) == Some(true) {
             return Ok(None);
         }
+        if kind == "system"
+            && matches!(
+                row.get("subtype").and_then(Value::as_str),
+                Some("compact_boundary" | "microcompact_boundary")
+            )
+        {
+            output.context_compacted();
+            return Ok(None);
+        }
         if !self.admitted {
             if kind == "user"
                 && row
@@ -1306,6 +1315,113 @@ mod config_dir_tests {
         let empty =
             configuration_directory_with_fallback(env_from(&[("HOME", "")]), false, || None);
         assert!(empty.is_err());
+    }
+
+    #[tokio::test]
+    async fn claude_jsonl_compact_and_microcompact_boundaries_emit_native_compaction() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Default)]
+        struct CompactionSink {
+            compacted: AtomicUsize,
+        }
+        impl OutputSink for CompactionSink {
+            fn context_compacted(&self) {
+                self.compacted.fetch_add(1, Ordering::SeqCst);
+            }
+            fn emit(&self, _output: Output) -> BoxFuture<'_, Result<(), Error>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let submitted = input::Submitted {
+            markers: String::new(),
+            prompt: "hello".into(),
+            images: 0,
+        };
+        let make_turn = || LiveTurn {
+            session: "sess-claude-1",
+            input: &submitted,
+            admitted: true,
+            pending: Default::default(),
+            assistant: false,
+            open_message: None,
+            final_message_id: None,
+            closed_message_ids: Default::default(),
+            row_ids: Default::default(),
+            host_tool_calls: Default::default(),
+            api_failure: None,
+            usage: Default::default(),
+            duration_ms: 0,
+            waits: Default::default(),
+        };
+
+        let sink = CompactionSink::default();
+        let mut turn = make_turn();
+
+        assert!(
+            turn.row(
+                serde_json::json!({
+                    "type": "system",
+                    "subtype": "compact_boundary",
+                    "sessionId": "sess-claude-1",
+                    "isSidechain": true,
+                }),
+                &sink,
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 0);
+
+        assert!(
+            turn.row(
+                serde_json::json!({
+                    "type": "system",
+                    "subtype": "compact_boundary",
+                    "sessionId": "sess-claude-1",
+                    "compactMetadata": {"trigger": "auto", "preTokens": 167_189},
+                }),
+                &sink,
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 1);
+
+        assert!(
+            turn.row(
+                serde_json::json!({
+                    "type": "system",
+                    "subtype": "microcompact_boundary",
+                    "sessionId": "sess-claude-1",
+                    "microcompactMetadata": {"tokensSaved": 24_000},
+                }),
+                &sink,
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 2);
+
+        let bootstrap = BootstrapOutput(&sink);
+        assert!(
+            turn.row(
+                serde_json::json!({
+                    "type": "system",
+                    "subtype": "compact_boundary",
+                    "sessionId": "sess-claude-1",
+                }),
+                &bootstrap,
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(sink.compacted.load(Ordering::SeqCst), 2);
     }
 
     #[cfg(windows)]

@@ -64,6 +64,7 @@ pub(crate) use candidates::{
 };
 pub(crate) use custom_acp::test_connection as test_custom_acp_connection;
 pub(crate) use history::{ExternalHistoryDelivery, HistoryDelivery, Inputs, PreparedHistory};
+pub(crate) use journal::{ContextCompactionObservation, runtime_uses_cliff_fallback};
 pub(crate) use runtime::uses_relative_command_context;
 pub(crate) use tools::{
     HostEffects, HostToolReturn, HostTools, RemoteToolProxy, Tools as HostBoundTools,
@@ -213,6 +214,11 @@ pub(crate) struct ExternalMemoryRefresh {
 }
 
 impl ExternalMemoryRefresh {
+    #[cfg(test)]
+    pub(crate) fn for_test(sessions: maka_host_runtime::storage::Storage) -> Self {
+        Self { sessions }
+    }
+
     fn memory_refresh_key(conversation_key: &str) -> String {
         format!(
             "memory-refresh/{}",
@@ -282,17 +288,18 @@ impl ExternalMemoryRefresh {
         true
     }
 
-    /// Tracks context usage emitted by a remote external executor on the work host.
-    /// On a cliff drop (< baseline / 2 and drop >= 8,000 tokens), marks the work host's
-    /// local refresh flag for `session_id` so the next Run captures a fresh hot-tier snapshot.
     pub(crate) async fn observe_remote_context_usage(
         &self,
         session_id: &str,
-        peak_used: u64,
-        final_used: u64,
+        observation: journal::ContextCompactionObservation,
+        allow_cliff: bool,
+        completed: bool,
     ) -> bool {
         use maka_plugin_core::storage::{Data, Mutation, Store};
-        if final_used == 0 {
+        if !completed && !observation.native_compacted {
+            return false;
+        }
+        if completed && observation.final_used == 0 && !observation.native_compacted {
             return false;
         }
         let key = Self::remote_context_usage_key(session_id);
@@ -301,24 +308,38 @@ impl ExternalMemoryRefresh {
         let prev_used = record
             .as_ref()
             .and_then(|r| r.data.value().and_then(Value::as_u64));
-        let baseline = prev_used.unwrap_or(0).max(peak_used);
-        let cliff_dropped = baseline >= journal::EXTERNAL_COMPACTION_MIN_DROP_TOKENS
-            && final_used < baseline / 2
-            && baseline.saturating_sub(final_used) >= journal::EXTERNAL_COMPACTION_MIN_DROP_TOKENS;
-        if prev_used != Some(final_used) {
-            let _ = self
-                .sessions
-                .batch(vec![Mutation {
-                    key,
-                    expected_revision: revision,
-                    data: Data::Present(Value::from(final_used)),
-                }])
-                .await;
+        let decision = observation.settle(prev_used, allow_cliff, completed);
+        match decision.next_last_context_used {
+            journal::NextContextBaseline::Keep => {}
+            journal::NextContextBaseline::Clear => {
+                if prev_used.is_some() {
+                    let _ = self
+                        .sessions
+                        .batch(vec![Mutation {
+                            key,
+                            expected_revision: revision,
+                            data: Data::Deleted,
+                        }])
+                        .await;
+                }
+            }
+            journal::NextContextBaseline::Set(used) => {
+                if prev_used != Some(used) {
+                    let _ = self
+                        .sessions
+                        .batch(vec![Mutation {
+                            key,
+                            expected_revision: revision,
+                            data: Data::Present(Value::from(used)),
+                        }])
+                        .await;
+                }
+            }
         }
-        if cliff_dropped {
+        if decision.compacted {
             self.mark_needed(session_id).await;
         }
-        cliff_dropped
+        decision.compacted
     }
 }
 
@@ -1511,6 +1532,7 @@ impl External {
                 run_id,
             }
         });
+        let allow_cliff = journal::runtime_uses_cliff_fallback(&runtime);
         let tracker = Arc::new(ContextUsageTracker::new(output));
         let result = runtime::execute(
             runtime,
@@ -1525,11 +1547,16 @@ impl External {
             isolated,
         )
         .await;
-        let (peak_used, final_used) = tracker.snapshot();
-        if final_used > 0
-            && let Err(error) = journal.observe_context_usage(peak_used, final_used).await
+        let completed = matches!(result, Ok(Outcome::Completed { .. }));
+        let observation = tracker.snapshot();
+        if let Err(error) = journal
+            .observe_context_compaction(observation, allow_cliff, completed)
+            .await
         {
             tracing::warn!(%error, "failed to persist remote external executor context usage checkpoint");
+        }
+        if journal.was_session_replaced() && !observation.native_compacted {
+            tracker.forward_context_compacted();
         }
         let _ = bridge.close().await;
         let _ = endpoint.finish().await;
@@ -2052,6 +2079,7 @@ impl Call {
         if let Some(dir) = materials.handoff() {
             root_resources.record_materialized_dir(dir);
         }
+        let allow_cliff = journal::runtime_uses_cliff_fallback(&runtime);
         let tracker = Arc::new(ContextUsageTracker::new(output));
         let result = runtime::execute(
             runtime,
@@ -2066,19 +2094,22 @@ impl Call {
             isolated,
         )
         .await;
-        let (peak_used, final_used) = tracker.snapshot();
-        if final_used > 0 {
-            match journal.observe_context_usage(peak_used, final_used).await {
-                Ok(true) => {
-                    owner
-                        .mark_memory_refresh_needed(&request.conversation_key)
-                        .await;
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    tracing::warn!(%error, "failed to persist external executor context usage checkpoint");
-                }
+        let completed = matches!(result, Ok(Outcome::Completed { .. }));
+        let observation = tracker.snapshot();
+        let compacted = match journal
+            .observe_context_compaction(observation, allow_cliff, completed)
+            .await
+        {
+            Ok(compacted) => compacted,
+            Err(error) => {
+                tracing::warn!(%error, "failed to persist external executor context usage checkpoint");
+                observation.native_compacted
             }
+        };
+        if compacted || journal.was_session_replaced() {
+            owner
+                .mark_memory_refresh_needed(&request.conversation_key)
+                .await;
         }
         result
     }
@@ -2086,24 +2117,26 @@ impl Call {
 
 struct ContextUsageTracker {
     inner: Arc<dyn OutputSink>,
-    peak_used: std::sync::atomic::AtomicU64,
-    final_used: std::sync::atomic::AtomicU64,
+    state: std::sync::Mutex<journal::ContextCompactionObservation>,
 }
 
 impl ContextUsageTracker {
     fn new(inner: Arc<dyn OutputSink>) -> Self {
         Self {
             inner,
-            peak_used: std::sync::atomic::AtomicU64::new(0),
-            final_used: std::sync::atomic::AtomicU64::new(0),
+            state: std::sync::Mutex::new(journal::ContextCompactionObservation::default()),
         }
     }
 
-    fn snapshot(&self) -> (u64, u64) {
-        (
-            self.peak_used.load(std::sync::atomic::Ordering::Relaxed),
-            self.final_used.load(std::sync::atomic::Ordering::Relaxed),
-        )
+    fn snapshot(&self) -> journal::ContextCompactionObservation {
+        *self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn forward_context_compacted(&self) {
+        self.inner.context_compacted();
     }
 }
 
@@ -2114,6 +2147,13 @@ impl OutputSink for ContextUsageTracker {
     fn current_plan_item(&self, item: Option<&str>) {
         self.inner.current_plan_item(item);
     }
+    fn context_compacted(&self) {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .record_native_compaction();
+        self.inner.context_compacted();
+    }
     fn turn_usage(
         &self,
         usage: maka_agent_facts::executor::TurnUsage,
@@ -2123,10 +2163,10 @@ impl OutputSink for ContextUsageTracker {
     }
     fn emit(&self, output: maka_agent_facts::executor::Output) -> BoxFuture<'_, Result<(), Error>> {
         if let maka_agent_facts::executor::Output::ContextUsage(ref usage) = output {
-            self.peak_used
-                .fetch_max(usage.used, std::sync::atomic::Ordering::Relaxed);
-            self.final_used
-                .store(usage.used, std::sync::atomic::Ordering::Relaxed);
+            self.state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .record_usage(usage.used);
         }
         self.inner.emit(output)
     }

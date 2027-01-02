@@ -371,6 +371,7 @@ impl RemoteExternalCall {
                 history_delivery: Some(history_delivery),
                 supports_turn_usage_timing: true,
                 supports_acp_protocol: true,
+                supports_context_compacted: true,
             },
             attachment_paths,
             _materials: Some(materials),
@@ -411,8 +412,8 @@ impl RemoteExternalCall {
             ),
             crate::executor::ActiveDelivery::Steer
         );
-        let mut peak_context_used = 0u64;
-        let mut final_context_used = 0u64;
+        let mut context_observation =
+            crate::executor::external::ContextCompactionObservation::default();
 
         let outcome: Result<Outcome, Error> = loop {
             tokio::select! {
@@ -525,12 +526,15 @@ impl RemoteExternalCall {
                             if let maka_agent_facts::executor::Output::ContextUsage(ref usage) =
                                 item
                             {
-                                peak_context_used = peak_context_used.max(usage.used);
-                                final_context_used = usage.used;
+                                context_observation.record_usage(usage.used);
                             }
                             if let Err(error) = output.emit(item).await {
                                 break Err(error);
                             }
+                        }
+                        Ok(Some(ExternalServerFrame::ContextCompacted)) => {
+                            context_observation.record_native_compaction();
+                            output.context_compacted();
                         }
                         Ok(Some(ExternalServerFrame::TurnUsage {
                             usage,
@@ -633,15 +637,19 @@ impl RemoteExternalCall {
         }
         drop(tx);
         let _ = writer_task.await;
-        if final_context_used > 0
-            && self.request.conversation_key == self.request.execution.session_id
+        if self.request.conversation_key == self.request.execution.session_id
             && let Some(memory_refresh) = &self.backend.memory_refresh
         {
+            let completed = matches!(outcome, Ok(Outcome::Completed { .. }));
+            let allow_cliff = maka_agent_api::executor::ExternalRuntime::parse(&self.runtime)
+                .ok()
+                .is_none_or(|rt| crate::executor::external::runtime_uses_cliff_fallback(&rt));
             memory_refresh
                 .observe_remote_context_usage(
                     &self.request.execution.session_id,
-                    peak_context_used,
-                    final_context_used,
+                    context_observation,
+                    allow_cliff,
+                    completed,
                 )
                 .await;
         }
@@ -656,12 +664,32 @@ impl RemoteExternalCall {
 
 struct RemoteOutputSink {
     tokens: AtomicU64,
+    pending_compacted: std::sync::atomic::AtomicBool,
+    compaction_flush: tokio::sync::Mutex<()>,
     cumulative_usage: bool,
     supports_turn_usage_timing: bool,
+    supports_context_compacted: bool,
     tx: mpsc::Sender<ExternalServerFrame>,
 }
 
 impl RemoteOutputSink {
+    fn new(
+        tx: mpsc::Sender<ExternalServerFrame>,
+        cumulative_usage: bool,
+        supports_turn_usage_timing: bool,
+        supports_context_compacted: bool,
+    ) -> Self {
+        Self {
+            tokens: AtomicU64::new(0),
+            pending_compacted: std::sync::atomic::AtomicBool::new(false),
+            compaction_flush: tokio::sync::Mutex::new(()),
+            cumulative_usage,
+            supports_turn_usage_timing,
+            supports_context_compacted,
+            tx,
+        }
+    }
+
     fn record_turn_usage(&self, usage: &maka_agent_facts::executor::TurnUsage) {
         let delta = usage
             .tokens
@@ -676,15 +704,40 @@ impl RemoteOutputSink {
                 }
             });
     }
+
+    async fn flush_compacted(&self) -> Result<(), Error> {
+        if !self.supports_context_compacted || !self.pending_compacted.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let _guard = self.compaction_flush.lock().await;
+        if !self.pending_compacted.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let permit = self
+            .tx
+            .reserve()
+            .await
+            .map_err(|_| Error::ObservationRetired)?;
+        // Commit synchronously after reserve so cancellation during backpressure
+        // neither loses nor duplicates the compaction frame.
+        self.pending_compacted.store(false, Ordering::Release);
+        permit.send(ExternalServerFrame::ContextCompacted);
+        Ok(())
+    }
 }
 
 impl OutputSink for RemoteOutputSink {
+    fn context_compacted(&self) {
+        self.pending_compacted.store(true, Ordering::Release);
+    }
+
     fn turn_usage(
         &self,
         usage: maka_agent_facts::executor::TurnUsage,
         model_time_ms: Option<u64>,
     ) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async move {
+            self.flush_compacted().await?;
             self.record_turn_usage(&usage);
             let frame = if self.supports_turn_usage_timing {
                 ExternalServerFrame::TurnUsage {
@@ -703,6 +756,7 @@ impl OutputSink for RemoteOutputSink {
 
     fn emit(&self, output: maka_agent_facts::executor::Output) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async move {
+            self.flush_compacted().await?;
             if let maka_agent_facts::executor::Output::TurnUsage { usage } = &output {
                 self.record_turn_usage(usage);
             }
@@ -714,17 +768,91 @@ impl OutputSink for RemoteOutputSink {
     }
 }
 
+async fn drive_external_server_writer<W: tokio::io::AsyncWrite + Unpin>(
+    mut writer: W,
+    mut rx: mpsc::Receiver<ExternalServerFrame>,
+    stream_closed: CancellationToken,
+    turn_cancel: CancellationToken,
+) {
+    loop {
+        let frame = tokio::select! {
+            biased;
+            () = stream_closed.cancelled() => break,
+            next = rx.recv() => match next {
+                Some(frame) => frame,
+                None => break,
+            }
+        };
+        if write_frame_cancellable(&mut writer, &frame, &stream_closed)
+            .await
+            .is_err()
+        {
+            stream_closed.cancel();
+            turn_cancel.cancel();
+            break;
+        }
+    }
+    if !stream_closed.is_cancelled() {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), writer.shutdown()).await;
+    }
+}
+
+const REMOTE_CANCEL_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+fn spawn_cancel_drain_watchdog(
+    turn_cancel: CancellationToken,
+    stream_closed: CancellationToken,
+    server_done: CancellationToken,
+    drain_budget: std::time::Duration,
+) -> tokio::task::JoinHandle<()> {
+    // Arm a bounded drain timer only after cancellation so slow normal transfers are never
+    // truncated, while a wedged peer under backpressure cannot deadlock cancelled teardown.
+    tokio::spawn(async move {
+        tokio::select! {
+            biased;
+            () = server_done.cancelled() => return,
+            () = stream_closed.cancelled() => return,
+            () = turn_cancel.cancelled() => {}
+        }
+        tokio::select! {
+            biased;
+            () = server_done.cancelled() => {}
+            () = stream_closed.cancelled() => {}
+            () = tokio::time::sleep(drain_budget) => {
+                stream_closed.cancel();
+            }
+        }
+    })
+}
+
+async fn finish_external_server_stream(
+    output_sink: Arc<RemoteOutputSink>,
+    tx: mpsc::Sender<ExternalServerFrame>,
+    final_frame: ExternalServerFrame,
+    stream_closed: CancellationToken,
+    writer_task: tokio::task::JoinHandle<()>,
+) {
+    let _ = tokio::select! {
+        biased;
+        () = stream_closed.cancelled() => Err(Error::ObservationRetired),
+        res = output_sink.flush_compacted() => res,
+    };
+    drop(output_sink);
+    tokio::select! {
+        biased;
+        () = stream_closed.cancelled() => {}
+        _ = tx.send(final_frame) => {}
+    }
+    drop(tx);
+    let _ = writer_task.await;
+}
+
 #[tokio::test]
 async fn remote_turn_usage_adds_steered_turns_and_total_only_reports() {
     use maka_agent_facts::{executor::TurnUsage, model::ModelUsage};
 
     let (tx, mut rx) = mpsc::channel(1);
-    let sink = RemoteOutputSink {
-        tx,
-        cumulative_usage: false,
-        supports_turn_usage_timing: true,
-        tokens: AtomicU64::new(0),
-    };
+    let sink = RemoteOutputSink::new(tx, false, true, true);
     let tokens = ModelUsage {
         input_tokens: Some(70),
         output_tokens: Some(30),
@@ -768,12 +896,7 @@ async fn remote_turn_usage_preserves_model_time_and_avoids_double_counting_cumul
     use maka_agent_facts::{executor::TurnUsage, model::ModelUsage};
 
     let (tx, mut rx) = mpsc::channel(4);
-    let sink = RemoteOutputSink {
-        tx,
-        cumulative_usage: true,
-        supports_turn_usage_timing: true,
-        tokens: AtomicU64::new(0),
-    };
+    let sink = RemoteOutputSink::new(tx, true, true, true);
     for (output_tokens, total_tokens, model_time_ms, expected_budget) in [
         (70, 15_000, Some(350), 15_000),
         (120, 30_000, Some(680), 30_000),
@@ -825,6 +948,7 @@ async fn remote_external_start_and_turn_usage_frame_remain_compatible_with_older
         history_delivery,
         supports_turn_usage_timing,
         supports_acp_protocol,
+        supports_context_compacted,
         ..
     } = parsed
     else {
@@ -832,6 +956,7 @@ async fn remote_external_start_and_turn_usage_frame_remain_compatible_with_older
     };
     assert!(!supports_turn_usage_timing);
     assert!(!supports_acp_protocol);
+    assert!(!supports_context_compacted);
     assert_eq!(history_delivery, None);
 
     #[derive(serde::Deserialize)]
@@ -862,6 +987,7 @@ async fn remote_external_start_and_turn_usage_frame_remain_compatible_with_older
         history_delivery: Some(HistoryDelivery::InlineOrResource),
         supports_turn_usage_timing: true,
         supports_acp_protocol: true,
+        supports_context_compacted: true,
     };
     let wire = serde_json::to_vec(&modern_start).unwrap();
     assert!(matches!(
@@ -893,12 +1019,7 @@ async fn remote_external_start_and_turn_usage_frame_remain_compatible_with_older
     assert!(attachments.is_empty());
 
     let (tx, mut rx) = mpsc::channel(2);
-    let legacy_sink = RemoteOutputSink {
-        tx,
-        cumulative_usage: false,
-        supports_turn_usage_timing: false,
-        tokens: AtomicU64::new(0),
-    };
+    let legacy_sink = RemoteOutputSink::new(tx, false, false, false);
     let usage = TurnUsage {
         tokens: ModelUsage {
             input_tokens: Some(40),
@@ -1228,6 +1349,881 @@ async fn remote_external_skips_steering_for_interrupt_resume_runtimes_and_forwar
     }
 }
 
+#[tokio::test]
+async fn remote_work_host_handles_native_compaction_mid_turn_rebound_and_failed_baseline() {
+    use crate::executor::external::PreparedHistory;
+    use crate::service::history::ReadableContextTail;
+    use maka_agent_facts::{
+        durable::{ExecutionIdentity, ExternalTaskId, RunId, RunOwner},
+        executor::{ContextUsage, Output, Settings as ExecutorSettings},
+        input::MessageInput,
+        language::Language,
+    };
+    use maka_event_log::{
+        ROOT_MIGRATIONS, RootStore,
+        root::{RootNamespaces, RootOwner},
+    };
+    use maka_host_runtime::application::{Attachments, RootCallError};
+    use std::sync::Mutex;
+
+    struct DuplexRouter(Mutex<Option<tokio::io::DuplexStream>>);
+    impl RootRouter for DuplexRouter {
+        fn call<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+            _: Value,
+            _: Attachments,
+            _: Option<Uuid>,
+        ) -> BoxFuture<'a, Result<Value, RootCallError>> {
+            Box::pin(async { Err(RootCallError::Unavailable("unused".into())) })
+        }
+
+        fn open_stream<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<RootStream, RootCallError>> {
+            let stream = self.0.lock().unwrap().take();
+            Box::pin(async move {
+                stream
+                    .map(|s| Box::new(s) as RootStream)
+                    .ok_or_else(|| RootCallError::Unavailable("stream already taken".into()))
+            })
+        }
+    }
+
+    struct TestCustody;
+    impl maka_plugin_core::work::WorkCustody for TestCustody {
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+
+    struct TestBinding(CancellationToken);
+    impl TaskBinding for TestBinding {
+        fn observation_retired(&self) -> CancellationToken {
+            self.0.clone()
+        }
+        fn owner_stop(&self) -> CancellationToken {
+            CancellationToken::new()
+        }
+        fn admitted_steering_batches(&self) -> BoxFuture<'_, Result<u64, Error>> {
+            Box::pin(async { Ok(0) })
+        }
+        fn stop_requested(&self) -> BoxFuture<'_, Result<bool, Error>> {
+            Box::pin(async { Ok(false) })
+        }
+        fn execution_authority(
+            &self,
+        ) -> Result<Arc<dyn maka_agent_authority::executor::ExecutorAccess>, Error> {
+            Err(Error::Unknown)
+        }
+        fn closed(&self, _: Outcome) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn cleanup(&self, _: OperationCleanup) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn bound(&self, _: RecoveryDescriptor) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    struct NoopSink;
+    impl OutputSink for NoopSink {
+        fn emit(&self, _: Output) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+
+    struct EmptyInputs {
+        artifacts: maka_agent_state::artifacts::ArtifactStore,
+        scope: maka_agent_state::artifacts::SessionScope,
+    }
+    impl Inputs for EmptyInputs {
+        fn artifacts(
+            &self,
+        ) -> (
+            maka_agent_state::artifacts::ArtifactStore,
+            maka_agent_state::artifacts::SessionScope,
+        ) {
+            (self.artifacts.clone(), self.scope.clone())
+        }
+        fn write_history<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send),
+        ) -> BoxFuture<'a, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn read_history_tail<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: usize,
+        ) -> BoxFuture<'a, Result<ReadableContextTail, Error>> {
+            Box::pin(async {
+                Ok(ReadableContextTail {
+                    text: String::new(),
+                    truncated: false,
+                    complete: true,
+                })
+            })
+        }
+        fn prepare_inline_or_resource<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: usize,
+        ) -> BoxFuture<'a, Result<PreparedHistory, Error>> {
+            Box::pin(async { Ok(PreparedHistory::Inline(String::new())) })
+        }
+        fn steering_ready(&self, _: ExternalTaskId) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(std::future::pending())
+        }
+        fn take_steering(
+            &self,
+            _: ExternalTaskId,
+        ) -> BoxFuture<'_, Result<Option<MessageInput>, Error>> {
+            Box::pin(async { Ok(None) })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let root_owner = Arc::new(
+        RootOwner::create(
+            &dir.path().join("root"),
+            &RootNamespaces {
+                ownership: dir.path().join("ownership"),
+                control: dir.path().join("control"),
+            },
+        )
+        .unwrap(),
+    );
+    let root_store = Arc::new(RootStore::open(root_owner, ROOT_MIGRATIONS).await.unwrap());
+    let storage = maka_host_runtime::storage::Storage::new(
+        root_store.clone(),
+        "test/".into(),
+        maka_plugin_core::storage::Namespace::new(
+            "maka.agent.external",
+            maka_plugin_core::scope::Scope::Profile,
+        )
+        .unwrap(),
+    );
+    let memory_refresh = crate::executor::external::ExternalMemoryRefresh::for_test(storage);
+    let artifacts = maka_agent_state::artifacts::ArtifactStore::new(
+        root_store.data_writer().expect("data writer"),
+    );
+
+    let run_turn = |session_id: &str, runtime: &str, frames: Vec<ExternalServerFrame>| {
+        let session_id = session_id.to_owned();
+        let runtime = runtime.to_owned();
+        let memory_refresh = memory_refresh.clone();
+        let artifacts = artifacts.clone();
+        let cwd = dir.path().to_string_lossy().into_owned();
+        async move {
+            let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+            let backend = Arc::new(RemoteExternalBackend {
+                host_root_id: "peer-root".into(),
+                router: Arc::new(DuplexRouter(Mutex::new(Some(client_io)))),
+                package_id: "maka.agent.agent".into(),
+                activation: "test-activation".into(),
+                memory_refresh: Some(memory_refresh),
+                active_acp_protocols: Arc::new(std::sync::RwLock::new(BTreeMap::new())),
+            });
+            let scope = maka_agent_state::artifacts::SessionScope {
+                owner: RunOwner {
+                    deployment: Uuid::new_v4(),
+                    namespace: maka_plugin_core::composition::InstanceId(vec![Uuid::new_v4()]),
+                },
+                session: session_id.clone(),
+            };
+            let request = Request {
+                task_id: ExternalTaskId::new(),
+                language: Language::default(),
+                execution: ExecutionIdentity {
+                    session_id: session_id.clone(),
+                    turn_id: "turn-1".into(),
+                    run_id: RunId::new(),
+                },
+                conversation_key: session_id,
+                content: MessageInput::from("hi"),
+                cwd,
+                instructions: None,
+                settings: ExecutorSettings {
+                    runtime: Some(runtime),
+                    ..Default::default()
+                },
+            };
+            let admitted = backend
+                .admit(
+                    request,
+                    None,
+                    Arc::new(TestBinding(CancellationToken::new())),
+                    Arc::new(EmptyInputs { artifacts, scope }),
+                )
+                .expect("admit remote external");
+            let server = tokio::spawn(async move {
+                let (read_half, mut write_half) = tokio::io::split(server_io);
+                let mut reader = FrameReader::new(read_half);
+                let start: ExternalClientFrame = reader.read_frame().await.unwrap().unwrap();
+                let ExternalClientFrame::Start {
+                    supports_context_compacted,
+                    ..
+                } = start
+                else {
+                    panic!("expected Start frame");
+                };
+                assert!(supports_context_compacted);
+                for frame in frames {
+                    write_frame(&mut write_half, &frame).await.unwrap();
+                }
+            });
+            let _ = admitted
+                .execution
+                .execute(
+                    Arc::new(TestCustody),
+                    Arc::new(NoopSink),
+                    CancellationToken::new(),
+                )
+                .await;
+            server.await.unwrap();
+        }
+    };
+
+    let usage_frame = |used: u64| {
+        ExternalServerFrame::Output(Output::ContextUsage(ContextUsage {
+            used,
+            window: std::num::NonZeroU64::new(200_000).unwrap(),
+            model: None,
+        }))
+    };
+
+    // Claude remote: cliff without ContextCompacted must NOT trigger refresh; native event DOES.
+    run_turn(
+        "sess-claude",
+        "claude",
+        vec![
+            usage_frame(160_000),
+            usage_frame(40_000),
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+        ],
+    )
+    .await;
+    assert!(!memory_refresh.peek("sess-claude").await);
+    run_turn(
+        "sess-claude",
+        "claude",
+        vec![
+            ExternalServerFrame::ContextCompacted,
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+        ],
+    )
+    .await;
+    assert!(memory_refresh.take("sess-claude").await);
+
+    // Antigravity remote: mid-turn cliff followed by tool rebound >= peak/2 still triggers refresh.
+    run_turn(
+        "sess-agy",
+        "antigravity",
+        vec![
+            usage_frame(160_000),
+            usage_frame(45_000),
+            usage_frame(95_000),
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+        ],
+    )
+    .await;
+    assert!(memory_refresh.take("sess-agy").await);
+
+    // Failed turn must not overwrite baseline (120k -> failed 5k -> completed 40k detects cliff).
+    run_turn(
+        "sess-failed",
+        "antigravity",
+        vec![
+            usage_frame(120_000),
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+        ],
+    )
+    .await;
+    assert!(!memory_refresh.peek("sess-failed").await);
+    run_turn(
+        "sess-failed",
+        "antigravity",
+        vec![
+            usage_frame(5_000),
+            ExternalServerFrame::Failed {
+                message: "boom".into(),
+                cancelled: false,
+            },
+        ],
+    )
+    .await;
+    assert!(!memory_refresh.peek("sess-failed").await);
+    run_turn(
+        "sess-failed",
+        "antigravity",
+        vec![
+            usage_frame(40_000),
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+        ],
+    )
+    .await;
+    assert!(memory_refresh.take("sess-failed").await);
+}
+
+#[tokio::test]
+async fn remote_provider_cancel_under_backpressure_flushes_context_compacted_and_preserves_order() {
+    use crate::executor::external::PreparedHistory;
+    use crate::service::history::ReadableContextTail;
+    use maka_agent_facts::{
+        durable::{ExecutionIdentity, ExternalTaskId, RunId, RunOwner},
+        executor::{ContextUsage, Output, Settings as ExecutorSettings},
+        input::MessageInput,
+        language::Language,
+    };
+    use maka_event_log::{
+        ROOT_MIGRATIONS, RootStore,
+        root::{RootNamespaces, RootOwner},
+    };
+    use maka_host_runtime::application::{Attachments, RootCallError};
+    use std::sync::Mutex;
+
+    // 1. Verify strict wire order: ContextUsage(160k) -> ContextCompacted -> ContextUsage(45k).
+    let (tx, mut rx) = mpsc::channel(4);
+    let ordered_sink = RemoteOutputSink::new(tx, false, true, true);
+    ordered_sink
+        .emit(Output::ContextUsage(ContextUsage {
+            used: 160_000,
+            window: std::num::NonZeroU64::new(200_000).unwrap(),
+            model: None,
+        }))
+        .await
+        .unwrap();
+    ordered_sink.context_compacted();
+    ordered_sink
+        .emit(Output::ContextUsage(ContextUsage {
+            used: 45_000,
+            window: std::num::NonZeroU64::new(200_000).unwrap(),
+            model: None,
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(
+        rx.recv().await,
+        Some(ExternalServerFrame::Output(Output::ContextUsage(u))) if u.used == 160_000
+    ));
+    assert!(matches!(
+        rx.recv().await,
+        Some(ExternalServerFrame::ContextCompacted)
+    ));
+    assert!(matches!(
+        rx.recv().await,
+        Some(ExternalServerFrame::Output(Output::ContextUsage(u))) if u.used == 45_000
+    ));
+
+    // 2. Real provider writer + RemoteOutputSink under queue backpressure + client Cancel.
+    struct DuplexRouter(Mutex<Option<tokio::io::DuplexStream>>);
+    impl RootRouter for DuplexRouter {
+        fn call<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+            _: Value,
+            _: Attachments,
+            _: Option<Uuid>,
+        ) -> BoxFuture<'a, Result<Value, RootCallError>> {
+            Box::pin(async { Err(RootCallError::Unavailable("unused".into())) })
+        }
+        fn open_stream<'a>(
+            &'a self,
+            _: &'a str,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<RootStream, RootCallError>> {
+            let stream = self.0.lock().unwrap().take();
+            Box::pin(async move {
+                stream
+                    .map(|s| Box::new(s) as RootStream)
+                    .ok_or_else(|| RootCallError::Unavailable("stream already taken".into()))
+            })
+        }
+    }
+    struct TestCustody;
+    impl maka_plugin_core::work::WorkCustody for TestCustody {
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
+    struct TestBinding(CancellationToken);
+    impl TaskBinding for TestBinding {
+        fn observation_retired(&self) -> CancellationToken {
+            self.0.clone()
+        }
+        fn owner_stop(&self) -> CancellationToken {
+            CancellationToken::new()
+        }
+        fn admitted_steering_batches(&self) -> BoxFuture<'_, Result<u64, Error>> {
+            Box::pin(async { Ok(0) })
+        }
+        fn stop_requested(&self) -> BoxFuture<'_, Result<bool, Error>> {
+            Box::pin(async { Ok(false) })
+        }
+        fn execution_authority(
+            &self,
+        ) -> Result<Arc<dyn maka_agent_authority::executor::ExecutorAccess>, Error> {
+            Err(Error::Unknown)
+        }
+        fn closed(&self, _: Outcome) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn cleanup(&self, _: OperationCleanup) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn bound(&self, _: RecoveryDescriptor) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    struct NoopSink;
+    impl OutputSink for NoopSink {
+        fn emit(&self, _: Output) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    struct EmptyInputs {
+        artifacts: maka_agent_state::artifacts::ArtifactStore,
+        scope: maka_agent_state::artifacts::SessionScope,
+    }
+    impl Inputs for EmptyInputs {
+        fn artifacts(
+            &self,
+        ) -> (
+            maka_agent_state::artifacts::ArtifactStore,
+            maka_agent_state::artifacts::SessionScope,
+        ) {
+            (self.artifacts.clone(), self.scope.clone())
+        }
+        fn write_history<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: &'a mut (dyn tokio::io::AsyncWrite + Unpin + Send),
+        ) -> BoxFuture<'a, Result<(), Error>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn read_history_tail<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: usize,
+        ) -> BoxFuture<'a, Result<ReadableContextTail, Error>> {
+            Box::pin(async {
+                Ok(ReadableContextTail {
+                    text: String::new(),
+                    truncated: false,
+                    complete: true,
+                })
+            })
+        }
+        fn prepare_inline_or_resource<'a>(
+            &'a self,
+            _: ExternalTaskId,
+            _: Option<RunId>,
+            _: usize,
+        ) -> BoxFuture<'a, Result<PreparedHistory, Error>> {
+            Box::pin(async { Ok(PreparedHistory::Inline(String::new())) })
+        }
+        fn steering_ready(&self, _: ExternalTaskId) -> BoxFuture<'_, Result<(), Error>> {
+            Box::pin(std::future::pending())
+        }
+        fn take_steering(
+            &self,
+            _: ExternalTaskId,
+        ) -> BoxFuture<'_, Result<Option<MessageInput>, Error>> {
+            Box::pin(async { Ok(None) })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let root_owner = Arc::new(
+        RootOwner::create(
+            &dir.path().join("root"),
+            &RootNamespaces {
+                ownership: dir.path().join("ownership"),
+                control: dir.path().join("control"),
+            },
+        )
+        .unwrap(),
+    );
+    let root_store = Arc::new(RootStore::open(root_owner, ROOT_MIGRATIONS).await.unwrap());
+    let storage = maka_host_runtime::storage::Storage::new(
+        root_store.clone(),
+        "test/".into(),
+        maka_plugin_core::storage::Namespace::new(
+            "maka.agent.external",
+            maka_plugin_core::scope::Scope::Profile,
+        )
+        .unwrap(),
+    );
+    let memory_refresh = crate::executor::external::ExternalMemoryRefresh::for_test(storage);
+    let artifacts = maka_agent_state::artifacts::ArtifactStore::new(
+        root_store.data_writer().expect("data writer"),
+    );
+
+    // Seed baseline at 160k so we also verify Cancel+ContextCompacted clears the stale baseline.
+    let mut seed = crate::executor::external::ContextCompactionObservation::default();
+    seed.record_usage(160_000);
+    assert!(
+        !memory_refresh
+            .observe_remote_context_usage("sess-cancel", seed, true, true)
+            .await
+    );
+
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    let backend = Arc::new(RemoteExternalBackend {
+        host_root_id: "peer-root".into(),
+        router: Arc::new(DuplexRouter(Mutex::new(Some(client_io)))),
+        package_id: "maka.agent.agent".into(),
+        activation: "test-activation".into(),
+        memory_refresh: Some(memory_refresh.clone()),
+        active_acp_protocols: Arc::new(std::sync::RwLock::new(BTreeMap::new())),
+    });
+    let scope = maka_agent_state::artifacts::SessionScope {
+        owner: RunOwner {
+            deployment: Uuid::new_v4(),
+            namespace: maka_plugin_core::composition::InstanceId(vec![Uuid::new_v4()]),
+        },
+        session: "sess-cancel".into(),
+    };
+    let request = Request {
+        task_id: ExternalTaskId::new(),
+        language: Language::default(),
+        execution: ExecutionIdentity {
+            session_id: "sess-cancel".into(),
+            turn_id: "turn-cancel".into(),
+            run_id: RunId::new(),
+        },
+        conversation_key: "sess-cancel".into(),
+        content: MessageInput::from("hi"),
+        cwd: dir.path().to_string_lossy().into_owned(),
+        instructions: None,
+        settings: ExecutorSettings {
+            runtime: Some("claude".into()),
+            ..Default::default()
+        },
+    };
+    let admitted = backend
+        .admit(
+            request,
+            None,
+            Arc::new(TestBinding(CancellationToken::new())),
+            Arc::new(EmptyInputs { artifacts, scope }),
+        )
+        .expect("admit remote external");
+
+    let client_cancel = CancellationToken::new();
+    let trigger_cancel = client_cancel.clone();
+    let server = tokio::spawn(async move {
+        let (read_half, write_half) = tokio::io::split(server_io);
+        let mut reader = FrameReader::new(read_half);
+        let start: ExternalClientFrame = reader.read_frame().await.unwrap().unwrap();
+        let ExternalClientFrame::Start {
+            supports_context_compacted,
+            ..
+        } = start
+        else {
+            panic!("expected Start frame");
+        };
+        assert!(supports_context_compacted);
+
+        // Hold back writer briefly while filling a tiny bounded queue to exercise backpressure.
+        let (tx, rx) = mpsc::channel::<ExternalServerFrame>(1);
+        let turn_cancel = CancellationToken::new();
+        let stream_closed = CancellationToken::new();
+        let server_done = CancellationToken::new();
+        let output_sink = Arc::new(RemoteOutputSink::new(
+            tx.clone(),
+            false,
+            true,
+            supports_context_compacted,
+        ));
+
+        let reader_cancel = turn_cancel.clone();
+        let reader_closed = stream_closed.clone();
+        let reader_done = server_done.clone();
+        let reader_task = tokio::spawn(async move {
+            loop {
+                let frame = tokio::select! {
+                    biased;
+                    () = reader_done.cancelled() => break,
+                    res = reader.read_frame::<ExternalClientFrame>() => match res {
+                        Ok(Some(frame)) => frame,
+                        Ok(None) | Err(_) => {
+                            reader_closed.cancel();
+                            reader_cancel.cancel();
+                            break;
+                        }
+                    }
+                };
+                if matches!(frame, ExternalClientFrame::Cancel) {
+                    reader_cancel.cancel();
+                }
+            }
+        });
+
+        let watchdog = spawn_cancel_drain_watchdog(
+            turn_cancel.clone(),
+            stream_closed.clone(),
+            server_done.clone(),
+            std::time::Duration::from_secs(2),
+        );
+
+        // Fill the 1-slot queue BEFORE starting writer so flush_compacted genuinely blocks on reserve().
+        output_sink
+            .emit(Output::ContextUsage(ContextUsage {
+                used: 160_000,
+                window: std::num::NonZeroU64::new(200_000).unwrap(),
+                model: None,
+            }))
+            .await
+            .unwrap();
+        output_sink.context_compacted();
+
+        let emit_sink = output_sink.clone();
+        let blocked_emit = tokio::spawn(async move {
+            emit_sink
+                .emit(Output::OutputDelta {
+                    message_id: "m1".into(),
+                    text: "post-compact".into(),
+                })
+                .await
+        });
+        tokio::task::yield_now().await;
+        assert!(!blocked_emit.is_finished());
+
+        // Trigger client Cancel while emit is blocked; do not cancel blocked_emit externally.
+        trigger_cancel.cancel();
+        turn_cancel.cancelled().await;
+
+        // Start writer after Cancel arrives (peer resumes draining within budget) so production
+        // RemoteOutputSink + writer unblock and deliver ContextCompacted naturally.
+        let writer_task = tokio::spawn(drive_external_server_writer(
+            write_half,
+            rx,
+            stream_closed.clone(),
+            turn_cancel.clone(),
+        ));
+        blocked_emit.await.unwrap().unwrap();
+        finish_external_server_stream(
+            output_sink,
+            tx,
+            ExternalServerFrame::Failed {
+                message: "cancelled".into(),
+                cancelled: true,
+            },
+            stream_closed,
+            writer_task,
+        )
+        .await;
+        server_done.cancel();
+        let _ = reader_task.await;
+        let _ = watchdog.await;
+    });
+
+    let settlement = admitted
+        .execution
+        .execute(Arc::new(TestCustody), Arc::new(NoopSink), client_cancel)
+        .await;
+    server.await.unwrap();
+    assert!(matches!(settlement.result, Ok(Outcome::Cancelled { .. })));
+    assert!(
+        memory_refresh.take("sess-cancel").await,
+        "work host must receive ContextCompacted even when client cancelled under backpressure"
+    );
+
+    // Stale 160k baseline must have been cleared so a 40k follow-up turn does not double-trigger cliff.
+    let mut follow_up = crate::executor::external::ContextCompactionObservation::default();
+    follow_up.record_usage(40_000);
+    assert!(
+        !memory_refresh
+            .observe_remote_context_usage("sess-cancel", follow_up, true, true)
+            .await
+    );
+
+    // 3. Cancelled turn with wedged peer (stops reading, connection stays open) and full queue
+    //    must unblock and terminate within the bounded cancel drain budget.
+    {
+        let (_wedged_client, server_io) = tokio::io::duplex(64);
+        let (tx, rx) = mpsc::channel::<ExternalServerFrame>(1);
+        let turn_cancel = CancellationToken::new();
+        let stream_closed = CancellationToken::new();
+        let server_done = CancellationToken::new();
+        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true, true));
+        let watchdog = spawn_cancel_drain_watchdog(
+            turn_cancel.clone(),
+            stream_closed.clone(),
+            server_done.clone(),
+            std::time::Duration::from_millis(120),
+        );
+        let writer_task = tokio::spawn(drive_external_server_writer(
+            server_io,
+            rx,
+            stream_closed.clone(),
+            turn_cancel.clone(),
+        ));
+
+        // Fill the 64-byte duplex pipe and 1-slot channel so writer blocks in write_frame_cancellable.
+        output_sink
+            .emit(Output::OutputDelta {
+                message_id: "m1".into(),
+                text: "x".repeat(256),
+            })
+            .await
+            .unwrap();
+        output_sink
+            .emit(Output::OutputDelta {
+                message_id: "m1".into(),
+                text: "y".repeat(256),
+            })
+            .await
+            .unwrap();
+        output_sink.context_compacted();
+
+        let emit_sink = output_sink.clone();
+        let blocked_emit = tokio::spawn(async move {
+            emit_sink
+                .emit(Output::OutputDelta {
+                    message_id: "m1".into(),
+                    text: "z".repeat(256),
+                })
+                .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(
+            !blocked_emit.is_finished(),
+            "emit must be blocked on full queue while peer is wedged"
+        );
+
+        turn_cancel.cancel();
+        let emit_result = tokio::time::timeout(std::time::Duration::from_secs(2), blocked_emit)
+            .await
+            .expect("wedged cancel must unblock emit within bounded drain budget")
+            .unwrap();
+        assert!(matches!(emit_result, Err(Error::ObservationRetired)));
+
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            finish_external_server_stream(
+                output_sink,
+                tx,
+                ExternalServerFrame::Failed {
+                    message: "cancelled".into(),
+                    cancelled: true,
+                },
+                stream_closed,
+                writer_task,
+            ),
+        )
+        .await
+        .expect("wedged cancel teardown must complete promptly");
+        server_done.cancel();
+        watchdog.await.unwrap();
+        drop(_wedged_client);
+    }
+
+    // 4. Normal non-cancelled turn with slow consumer exceeding the cancel drain budget must NOT
+    //    be truncated; every frame and Completed must arrive intact.
+    {
+        let (client_io, server_io) = tokio::io::duplex(64);
+        let (tx, rx) = mpsc::channel::<ExternalServerFrame>(1);
+        let turn_cancel = CancellationToken::new();
+        let stream_closed = CancellationToken::new();
+        let server_done = CancellationToken::new();
+        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true, true));
+        let watchdog = spawn_cancel_drain_watchdog(
+            turn_cancel.clone(),
+            stream_closed.clone(),
+            server_done.clone(),
+            std::time::Duration::from_millis(80),
+        );
+        let writer_task = tokio::spawn(drive_external_server_writer(
+            server_io,
+            rx,
+            stream_closed.clone(),
+            turn_cancel.clone(),
+        ));
+
+        let slow_reader = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            let mut reader = FrameReader::new(client_io);
+            let mut frames = Vec::new();
+            while let Some(frame) = reader.read_frame::<ExternalServerFrame>().await.unwrap() {
+                frames.push(frame);
+            }
+            frames
+        });
+
+        output_sink
+            .emit(Output::ContextUsage(ContextUsage {
+                used: 160_000,
+                window: std::num::NonZeroU64::new(200_000).unwrap(),
+                model: None,
+            }))
+            .await
+            .unwrap();
+        output_sink.context_compacted();
+        output_sink
+            .emit(Output::ContextUsage(ContextUsage {
+                used: 45_000,
+                window: std::num::NonZeroU64::new(200_000).unwrap(),
+                model: None,
+            }))
+            .await
+            .unwrap();
+        output_sink
+            .emit(Output::OutputDelta {
+                message_id: "m1".into(),
+                text: "w".repeat(512),
+            })
+            .await
+            .unwrap();
+        finish_external_server_stream(
+            output_sink,
+            tx,
+            ExternalServerFrame::Completed(Outcome::Completed { message_id: None }),
+            stream_closed,
+            writer_task,
+        )
+        .await;
+        server_done.cancel();
+        turn_cancel.cancel();
+        watchdog.await.unwrap();
+
+        let frames = slow_reader.await.unwrap();
+        assert_eq!(frames.len(), 5);
+        assert!(matches!(
+            &frames[0],
+            ExternalServerFrame::Output(Output::ContextUsage(u)) if u.used == 160_000
+        ));
+        assert!(matches!(&frames[1], ExternalServerFrame::ContextCompacted));
+        assert!(matches!(
+            &frames[2],
+            ExternalServerFrame::Output(Output::ContextUsage(u)) if u.used == 45_000
+        ));
+        assert!(matches!(
+            &frames[3],
+            ExternalServerFrame::Output(Output::OutputDelta { text, .. }) if text.len() == 512
+        ));
+        assert!(matches!(
+            &frames[4],
+            ExternalServerFrame::Completed(Outcome::Completed { .. })
+        ));
+    }
+}
+
 fn local_runtime_path(resolved: &Path) -> PathBuf {
     maka_sandbox::policy_path_from_resolved(resolved)
         .map(|path| path.into_owned())
@@ -1341,6 +2337,7 @@ pub(crate) async fn handle_external_stream(
                 history_delivery,
                 supports_turn_usage_timing,
                 supports_acp_protocol,
+                supports_context_compacted,
             })) => (
                 session_id,
                 runtime,
@@ -1354,6 +2351,7 @@ pub(crate) async fn handle_external_stream(
                 history_delivery,
                 supports_turn_usage_timing,
                 supports_acp_protocol,
+                supports_context_compacted,
             ),
             _ => return,
         }
@@ -1372,6 +2370,7 @@ pub(crate) async fn handle_external_stream(
         history_delivery,
         supports_turn_usage_timing,
         supports_acp_protocol,
+        supports_context_compacted,
     ) = start;
 
     let exec_guard = match admit_peer_execution(
@@ -1516,31 +2515,21 @@ pub(crate) async fn handle_external_stream(
         }
     };
 
-    let (tx, mut rx) = mpsc::channel::<ExternalServerFrame>(128);
-    let writer_cancel = turn_cancel.clone();
-    let writer_task = tokio::spawn(async move {
-        loop {
-            let frame = tokio::select! {
-                biased;
-                () = writer_cancel.cancelled() => break,
-                next = rx.recv() => match next {
-                    Some(frame) => frame,
-                    None => break,
-                }
-            };
-            if write_frame_cancellable(&mut writer, &frame, &writer_cancel)
-                .await
-                .is_err()
-            {
-                writer_cancel.cancel();
-                break;
-            }
-        }
-        if !writer_cancel.is_cancelled() {
-            let _ =
-                tokio::time::timeout(std::time::Duration::from_secs(1), writer.shutdown()).await;
-        }
-    });
+    let (tx, rx) = mpsc::channel::<ExternalServerFrame>(128);
+    let stream_closed = CancellationToken::new();
+    let server_done = CancellationToken::new();
+    let cancel_drain_watchdog = spawn_cancel_drain_watchdog(
+        turn_cancel.clone(),
+        stream_closed.clone(),
+        server_done.clone(),
+        REMOTE_CANCEL_DRAIN_TIMEOUT,
+    );
+    let writer_task = tokio::spawn(drive_external_server_writer(
+        writer,
+        rx,
+        stream_closed.clone(),
+        turn_cancel.clone(),
+    ));
 
     let finish_signal = CancellationToken::new();
     let steering_notify = Arc::new(Notify::new());
@@ -1549,6 +2538,8 @@ pub(crate) async fn handle_external_stream(
     let pending_tools: PendingToolMap = Arc::new(Mutex::new(BTreeMap::new()));
 
     let reader_cancel = turn_cancel.clone();
+    let reader_stream_closed = stream_closed.clone();
+    let reader_done = server_done.clone();
     let reader_finish = finish_signal.clone();
     let reader_steer_notify = steering_notify.clone();
     let reader_steer_queue = steering_queue.clone();
@@ -1559,10 +2550,11 @@ pub(crate) async fn handle_external_stream(
         loop {
             let frame = tokio::select! {
                 biased;
-                () = reader_cancel.cancelled() => break,
+                () = reader_done.cancelled() => break,
                 res = reader.read_frame::<ExternalClientFrame>() => match res {
                     Ok(Some(frame)) => frame,
                     Ok(None) | Err(_) => {
+                        reader_stream_closed.cancel();
                         reader_cancel.cancel();
                         break;
                     }
@@ -1619,7 +2611,6 @@ pub(crate) async fn handle_external_stream(
                 }
                 ExternalClientFrame::Cancel => {
                     reader_cancel.cancel();
-                    break;
                 }
                 ExternalClientFrame::Start { .. } => {}
             }
@@ -1712,12 +2703,12 @@ pub(crate) async fn handle_external_stream(
             maka_agent_api::executor::NativeRuntime::Antigravity
         ))
     );
-    let output_sink = Arc::new(RemoteOutputSink {
-        tx: tx.clone(),
+    let output_sink = Arc::new(RemoteOutputSink::new(
+        tx.clone(),
         cumulative_usage,
         supports_turn_usage_timing,
-        tokens: AtomicU64::new(0),
-    });
+        supports_context_compacted,
+    ));
     let on_acp_protocol: Option<crate::executor::external::AcpProtocolListener> =
         supports_acp_protocol.then(|| {
             let proto_tx = tx.clone();
@@ -1750,7 +2741,6 @@ pub(crate) async fn handle_external_stream(
         .await;
 
     let tokens = output_sink.tokens.load(Ordering::Relaxed);
-    drop(output_sink);
     let result = if let RootStreamPeer::ModelShare { lease, .. } = &peer
         && let Err(message) = lease.record_tokens(tokens).await
     {
@@ -1769,16 +2759,11 @@ pub(crate) async fn handle_external_stream(
             }
         }
     };
-    tokio::select! {
-        biased;
-        () = turn_cancel.cancelled() => {},
-        _ = tx.send(final_frame) => {},
-    }
-
-    drop(tx);
-    let _ = writer_task.await;
+    finish_external_server_stream(output_sink, tx, final_frame, stream_closed, writer_task).await;
+    server_done.cancel();
     turn_cancel.cancel();
     let _ = reader_task.await;
+    let _ = cancel_drain_watchdog.await;
     exec_guard.finish().await;
     let _ = remove_materialized_dir(&turn_attachments_dir);
 }
