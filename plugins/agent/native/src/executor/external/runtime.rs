@@ -404,7 +404,32 @@ pub(crate) fn uses_relative_command_context(config: &NativeCommand) -> bool {
     })
 }
 
+/// Default folder of the vendor's own installer. `PATH` can miss it: the Host keeps the value it
+/// started with, and Claude Code's installer leaves `PATH` for the user to change.
+fn official_install_dir(
+    executable: &str,
+    inherited: impl Fn(&str) -> Option<OsString>,
+) -> Option<PathBuf> {
+    let (base, relative) = match executable {
+        "claude" if cfg!(windows) => ("USERPROFILE", r".local\bin"),
+        "codex" if cfg!(windows) => ("LOCALAPPDATA", r"Programs\OpenAI\Codex\bin"),
+        "agy" if cfg!(windows) => ("LOCALAPPDATA", r"agy\bin"),
+        "claude" | "codex" | "agy" => ("HOME", ".local/bin"),
+        _ => return None,
+    };
+    let base = PathBuf::from(inherited(base)?);
+    base.is_absolute().then(|| base.join(relative))
+}
+
 fn candidate_paths(config: &NativeCommand, cwd: &str) -> Vec<Candidate> {
+    candidate_paths_from(config, cwd, |name| std::env::var_os(name))
+}
+
+fn candidate_paths_from(
+    config: &NativeCommand,
+    cwd: &str,
+    inherited: impl Fn(&str) -> Option<OsString>,
+) -> Vec<Candidate> {
     let executable = std::path::Path::new(&config.executable);
     let mut candidates = Vec::new();
     let mut push_candidate = |path: PathBuf| {
@@ -448,7 +473,7 @@ fn candidate_paths(config: &NativeCommand, cwd: &str) -> Vec<Candidate> {
     } else if executable.components().count() > 1 {
         add_candidates(std::path::Path::new(cwd).join(executable));
     } else {
-        let Some(search) = configured_search_path(config) else {
+        let Some(search) = configured_env(config, &["PATH"], &inherited) else {
             return candidates;
         };
         for directory in std::env::split_paths(&search) {
@@ -460,6 +485,12 @@ fn candidate_paths(config: &NativeCommand, cwd: &str) -> Vec<Candidate> {
             } else {
                 std::path::Path::new(cwd).join(directory)
             };
+            add_candidates(directory.join(executable));
+        }
+        // A PATH set for this command is an exact choice, so only the inherited one gets a fallback.
+        if configured_env(config, &["PATH"], |_| None).is_none()
+            && let Some(directory) = official_install_dir(&config.executable, &inherited)
+        {
             add_candidates(directory.join(executable));
         }
     }
@@ -2084,6 +2115,68 @@ fn codex_proxy_exclusions_follow_command_precedence_and_sync_both_spellings() {
             codex_proxy_env(&config, inherited, None),
             both("mixed.test,127.0.0.1")
         );
+    }
+}
+
+#[tokio::test]
+async fn bare_cli_names_fall_back_to_the_official_install_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path().to_str().unwrap();
+    let on_path = root.path().join("on-path");
+    let empty = root.path().join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let inherited = |key: &str| match key {
+        "PATH" => Some(on_path.clone().into_os_string()),
+        "HOME" | "USERPROFILE" => Some(root.path().join("home").into_os_string()),
+        "LOCALAPPDATA" => Some(root.path().join("local").into_os_string()),
+        _ => None,
+    };
+    let install = |directory: &std::path::Path, name: &str| {
+        std::fs::create_dir_all(directory).unwrap();
+        let file = directory.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        std::fs::write(&file, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        file
+    };
+    let found = async |config: &NativeCommand| {
+        let candidates = candidate_paths_from(config, cwd, inherited);
+        match resolve_candidates(config, cwd, candidates).await {
+            Resolution::Native(command) => Some(command.executable),
+            _ => None,
+        }
+    };
+
+    for (name, windows_folder) in [
+        ("claude", r"home\.local\bin"),
+        ("codex", r"local\Programs\OpenAI\Codex\bin"),
+        ("agy", r"local\agy\bin"),
+    ] {
+        let mut config = NativeCommand {
+            executable: name.into(),
+            args: vec![],
+            env: Default::default(),
+        };
+        assert_eq!(found(&config).await, None);
+
+        let folder = if cfg!(windows) {
+            windows_folder
+        } else {
+            "home/.local/bin"
+        };
+        let official = install(&root.path().join(folder), name);
+        assert_eq!(found(&config).await, Some(official));
+
+        let preferred = install(&on_path, name);
+        assert_eq!(found(&config).await, Some(preferred));
+
+        config
+            .env
+            .insert("PATH".into(), empty.to_str().unwrap().into());
+        assert_eq!(found(&config).await, None);
     }
 }
 
