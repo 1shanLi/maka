@@ -92146,6 +92146,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -92343,6 +92346,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },
@@ -92649,6 +92669,11 @@ export const contracts: {
                 description:
                   'Filter listed resources by visibility: `true` for human-only (`ShellVisibility::User`),\n`false` for model-visible (`ShellVisibility::Model`), or omitted for all resources.',
               },
+              liveOnly: {
+                type: ['boolean', 'null'],
+                description:
+                  'When true, return only currently live/resident resources directly from in-memory\nruntime state without scanning durable shell history or paginating at 64 rows.',
+              },
             },
             required: ['sessionId'],
             title: 'TerminalList',
@@ -92858,6 +92883,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -93055,6 +93083,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },
@@ -93260,6 +93305,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -93457,6 +93505,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },
@@ -94413,6 +94478,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -94610,6 +94678,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },
@@ -94828,6 +94913,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -95025,6 +95113,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },
@@ -95230,6 +95335,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -95428,6 +95536,23 @@ export const contracts: {
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
               },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
+              },
             },
           },
           resources: {},
@@ -95452,6 +95577,11 @@ export const contracts: {
                 type: ['boolean', 'null'],
                 description:
                   'Filter listed resources by visibility: `true` for human-only (`ShellVisibility::User`),\n`false` for model-visible (`ShellVisibility::Model`), or omitted for all resources.',
+              },
+              liveOnly: {
+                type: ['boolean', 'null'],
+                description:
+                  'When true, return only currently live/resident resources directly from in-memory\nruntime state without scanning durable shell history or paginating at 64 rows.',
               },
             },
             required: ['sessionId'],
@@ -95662,6 +95792,9 @@ export const contracts: {
                   awaitingInput: {
                     $ref: '#/$defs/AwaitingInput',
                   },
+                  activeHandover: {
+                    $ref: '#/$defs/ActiveHandover',
+                  },
                 },
                 required: [
                   'kind',
@@ -95859,6 +95992,23 @@ export const contracts: {
                 ],
                 description:
                   'Ephemeral live PTY prompt detection; never persisted in `ShellRun` or `event-log`.',
+              },
+              ActiveHandover: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  requestId: {
+                    type: 'string',
+                  },
+                  deadlineAt: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                  },
+                },
+                required: ['requestId', 'deadlineAt'],
+                description:
+                  'Live ephemeral handover metadata published only after the Host interaction\nhas been established. Never persisted in durable SQLite ShellRun rows.',
               },
             },
           },

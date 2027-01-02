@@ -32,7 +32,7 @@ use maka_plugin_core::shell_run::ShellOutcome;
 use maka_plugin_core::shell_run::ShellOutput;
 use maka_plugin_core::shell_run::ShellPatch;
 use maka_plugin_core::shell_run::ShellState;
-use maka_plugin_core::shell_run::{AwaitingInput, ShellObservation, ShellRun};
+use maka_plugin_core::shell_run::{ActiveHandover, AwaitingInput, ShellObservation, ShellRun};
 use maka_plugin_core::terminal::TerminalSize;
 use maka_process::pty::{self, PtyChild, PtyCommand, PtyIo};
 use std::{
@@ -69,6 +69,7 @@ pub(super) struct Worker {
     pub record: Arc<ShellRun>,
     pub commands: mpsc::Receiver<Control>,
     pub updates: watch::Sender<Update>,
+    pub live_changes: Arc<watch::Sender<u64>>,
     pub handover: watch::Receiver<HandoverState>,
     pub cancellation: CancellationToken,
     pub stop: Arc<Mutex<StopState>>,
@@ -373,22 +374,35 @@ impl Worker {
                 .is_some_and(|mode| !mode.echo && mode.canonical);
     }
 
-    fn awaiting_input(&self) -> (Option<AwaitingInput>, u64) {
+    fn awaiting_input(&self) -> (Option<AwaitingInput>, Option<ActiveHandover>, u64) {
         let handover = self.handover.borrow();
         let generation = handover.generation;
         if !self.record.state.active() {
-            return (None, generation);
+            return (None, None, generation);
         }
-        if let Some((_, reason)) = handover.active.as_ref() {
+        let active_handover = handover
+            .active
+            .as_ref()
+            .and_then(|lease| lease.interaction.clone());
+        if let Some(reason) = handover
+            .active
+            .as_ref()
+            .and_then(|lease| lease.explicit_reason.as_ref())
+        {
             return (
                 Some(AwaitingInput::ExplicitHandover {
                     reason: reason.clone(),
                 }),
+                active_handover,
                 generation,
             );
         }
         if self.secret_input {
-            return (Some(AwaitingInput::SecretPrompt {}), generation);
+            return (
+                Some(AwaitingInput::SecretPrompt {}),
+                active_handover,
+                generation,
+            );
         }
         (
             self.suspected_prompt
@@ -396,32 +410,59 @@ impl Worker {
                 .map(|prompt| AwaitingInput::SuspectedPrompt {
                     prompt: Some(prompt.clone()),
                 }),
+            active_handover,
             generation,
         )
     }
 
     pub(super) fn publish(&mut self, terminal: &Terminal) {
         let active = self.record.state.active();
-        let (awaiting_input, handover_generation) = self.awaiting_input();
+        let (awaiting_input, active_handover, handover_generation) = self.awaiting_input();
         let observation = ShellObservation {
             record: self.record.clone(),
             preview: Some(terminal.preview.clone()),
             awaiting_input,
+            active_handover,
             secret_input: active && self.secret_input,
             handover_generation,
         };
+        let prev_live_meta = self
+            .updates
+            .borrow()
+            .as_ref()
+            .and_then(|update| update.as_ref().ok())
+            .map(|previous| {
+                (
+                    previous.record.revision,
+                    previous.record.state.active(),
+                    previous.awaiting_input.clone(),
+                    previous.active_handover.clone(),
+                )
+            });
         if self.updates.borrow().as_ref().is_some_and(|update| {
             update.as_ref().is_ok_and(|previous| {
                 Arc::ptr_eq(&previous.record, &observation.record)
                     && previous.preview == observation.preview
                     && previous.awaiting_input == observation.awaiting_input
+                    && previous.active_handover == observation.active_handover
                     && previous.secret_input == observation.secret_input
                     && previous.handover_generation == observation.handover_generation
             })
         }) {
             return;
         }
+        let next_live_meta = (
+            observation.record.revision,
+            observation.record.state.active(),
+            observation.awaiting_input.clone(),
+            observation.active_handover.clone(),
+        );
+        let live_meta_changed = prev_live_meta.as_ref() != Some(&next_live_meta);
         self.updates.send_replace(Some(Ok(Arc::new(observation))));
+        if live_meta_changed {
+            self.live_changes
+                .send_modify(|seq| *seq = seq.wrapping_add(1));
+        }
     }
 
     async fn persist(&mut self, terminal: &Terminal, state: Option<ShellState>) -> Result<()> {

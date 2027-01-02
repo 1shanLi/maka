@@ -41,6 +41,10 @@ pub struct List {
     /// `false` for model-visible (`ShellVisibility::Model`), or omitted for all resources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_only: Option<bool>,
+    /// When true, return only currently live/resident resources directly from in-memory
+    /// runtime state without scanning durable shell history or paginating at 64 rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_only: Option<bool>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

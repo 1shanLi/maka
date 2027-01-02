@@ -37,7 +37,7 @@ import { displays, GlobalShortcut, Menu, Window, type MenuItem } from 'nsh/deskt
 import { isCallTextActive, realtime } from '../bakaRealtime';
 import { subscribeStreamFrame } from '../streamPacing';
 import { tr } from '../locale';
-import { useResolvedTheme } from '@maka-agent/ui';
+import { resolveThemeNominalRadius, useResolvedTheme } from '@maka-agent/ui';
 import { desktopGlass, DesktopCapsule } from '../BakaCapsule';
 import type { BakaWorkbench } from '../bakaWorkbench';
 import { holdDictation, DictationContent } from '../holdDictation';
@@ -45,6 +45,8 @@ import { dictationPreferences, supportsDictation } from '../dictationPreferences
 import { useHost } from '../host';
 import { FLOATING_CAPSULE_HIDE_SYMBOL } from '../trayMenuCore';
 import type { TrayFloatingCapsuleControl } from '../trayMenuPreferences';
+import { LiveNookFloatingCard } from '../nook/LiveNookStage';
+import type { LiveNookRegistry } from '../nook/liveNookRegistry';
 import { BakaFloatingPanel } from './BakaFloatingPanel';
 import { RelayBar } from './RelayBar';
 import {
@@ -75,6 +77,7 @@ const key = 'maka.baka.desktop.pin';
 
 export function BakaCapsuleWindow(props: {
   work: BakaWorkbench;
+  liveNook?: LiveNookRegistry;
   visible(value: boolean): void;
   tray?(control: TrayFloatingCapsuleControl | null): void;
   conversation(input: FloatingSessionInput): JSX.Element;
@@ -149,10 +152,21 @@ export function BakaCapsuleWindow(props: {
   const voice = computed<'call' | 'ready' | undefined>(() =>
     realtime.session() === 'call' ? 'call' : realtime.preferences().enabled ? 'ready' : undefined,
   );
+  const backgroundNookActive = computed(() => {
+    if (!props.liveNook || !props.liveNook.hasFloatingDemand()) return false;
+    return Window.get('main')?.state()?.focused === false;
+  });
+  effect(() => {
+    if (!props.liveNook) return;
+    props.liveNook.setActiveHost(backgroundNookActive() ? 'floating' : 'main');
+  });
+  cleanup(() => {
+    props.liveNook?.setActiveHost('main');
+  });
   const visibility = computed(() =>
     resolveFloatingCapsuleVisibility(
       {
-        hasRequest: request() !== null || notice() !== null,
+        hasRequest: request() !== null || notice() !== null || backgroundNookActive(),
         dictating: dictating(),
         voice: voice(),
       },
@@ -234,6 +248,7 @@ export function BakaCapsuleWindow(props: {
     <If when={shown()}>
       <CapsuleSurface
         work={props.work}
+        liveNook={props.liveNook}
         rootId={host.rootId}
         layout={layout()!}
         request={request()}
@@ -282,6 +297,7 @@ export function BakaCapsuleWindow(props: {
 
 function CapsuleSurface(props: {
   work: BakaWorkbench;
+  liveNook?: LiveNookRegistry;
   rootId: string;
   layout: Layout;
   request: Shown | null;
@@ -297,7 +313,15 @@ function CapsuleSurface(props: {
   autoPosition: (() => void) | undefined;
 }) {
   const editor = props.editor;
-  const focused = computed(() => editor() !== null);
+  const hasFloatingNook = computed(() =>
+    Boolean(
+      props.liveNook &&
+        props.liveNook.activeHost() === 'floating' &&
+        props.liveNook.hasFloatingDemand(),
+    ),
+  );
+  const nookKeyboardActive = computed(() => Boolean(props.liveNook?.floatingPanelNeedsFocus()));
+  const focused = computed(() => editor() !== null || nookKeyboardActive());
   const { edit, editNote, release } = createRelayInput(editor, editor.set);
   const releaseEditor = (note?: string | null) => {
     release(note);
@@ -318,7 +342,9 @@ function CapsuleSurface(props: {
     }
   });
   const callTyping = computed(() => isCallTextActive(realtime.session(), realtime.state()));
-  const canType = computed(() => (!!props.request || callTyping()) && !props.dictating);
+  const canType = computed(
+    () => (!!props.request || callTyping() || hasFloatingNook()) && !props.dictating,
+  );
   const shortcut = () => {
     if (!props.expanded) props.toggle();
     edit(callTyping() ? 'call' : 'quick');
@@ -358,7 +384,7 @@ function CapsuleSurface(props: {
     props.dictating;
     leave();
   });
-  const open = () => props.expanded && canType();
+  const open = () => (props.expanded || hasFloatingNook()) && canType();
   effect(() => {
     if (!open()) untracked(releaseEditor);
   });
@@ -443,7 +469,10 @@ function CapsuleSurface(props: {
       activate={false}
       focusable={focused()}
       onFocusChange={({ focused }) => {
-        if (!focused) releaseEditor();
+        if (!focused) {
+          releaseEditor();
+          props.liveNook?.releaseActiveInput();
+        }
       }}
       transparent
       shadow={false}
@@ -480,7 +509,10 @@ function CapsuleSurface(props: {
               ...desktopGlass(engaged()),
               width: frame().width,
               height: frame().height,
-              borderRadius: headerHeight / 2 - (headerHeight / 2 - glassRadius) * progress(),
+              borderRadius: resolveThemeNominalRadius(
+                useResolvedTheme(),
+                headerHeight / 2 - (headerHeight / 2 - glassRadius) * progress(),
+              ),
               pointerEvents: 'box-none',
             }}
           >
@@ -535,7 +567,10 @@ function CapsuleSurface(props: {
                 open={openBaka}
               />
               <If
-                when={(props.request || callTyping()) && (open() || frame().height > headerHeight)}
+                when={
+                  (props.request || callTyping() || hasFloatingNook()) &&
+                  (open() || frame().height > headerHeight)
+                }
               >
                 <View
                   style={{
@@ -554,14 +589,21 @@ function CapsuleSurface(props: {
                         }}
                         onLayout={({ bounds }) => content.set(bounds.size.height)}
                       >
-                        <RelayBar
-                          sessionId={null}
-                          compact
-                          open={open}
-                          editor={editor()}
-                          edit={edit}
-                          release={releaseEditor}
-                        />
+                        <If
+                          when={hasFloatingNook() && props.liveNook !== undefined}
+                          else={
+                            <RelayBar
+                              sessionId={null}
+                              compact
+                              open={open}
+                              editor={editor()}
+                              edit={edit}
+                              release={releaseEditor}
+                            />
+                          }
+                        >
+                          <LiveNookFloatingCard registry={props.liveNook!} />
+                        </If>
                       </View>
                     }
                   >

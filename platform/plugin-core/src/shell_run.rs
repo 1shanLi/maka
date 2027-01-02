@@ -216,6 +216,15 @@ impl AwaitingInput {
     }
 }
 
+/// Live ephemeral handover metadata published only after the Host interaction
+/// has been established. Never persisted in durable SQLite ShellRun rows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ActiveHandover {
+    pub request_id: String,
+    pub deadline_at: u64,
+}
+
 /// One published observation: committed metadata/display plus a bounded live
 /// PTY text projection. The preview is never a persisted display or parser seed.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -223,6 +232,7 @@ pub struct ShellObservation {
     pub record: Arc<ShellRun>,
     pub preview: Option<Arc<TerminalScreen>>,
     pub awaiting_input: Option<AwaitingInput>,
+    pub active_handover: Option<ActiveHandover>,
     pub secret_input: bool,
     pub handover_generation: u64,
 }
@@ -232,6 +242,7 @@ impl From<ShellRun> for ShellObservation {
             record: Arc::new(record),
             preview: None,
             awaiting_input: None,
+            active_handover: None,
             secret_input: false,
             handover_generation: 0,
         }

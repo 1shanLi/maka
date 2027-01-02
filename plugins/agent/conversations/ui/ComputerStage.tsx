@@ -34,6 +34,7 @@ import {
 import {
   Button,
   FONT_SIZES,
+  MOTION_TOKENS,
   StatusDot,
   resolveFloatingElevation,
   resolveFocusRingStyle,
@@ -79,8 +80,8 @@ export type ComputerStageAttention = 'waiting' | 'error';
 
 const OFFSET_X = 18;
 const OFFSET_Y = 14;
-const SETTLE_SPRING = { mass: 1, stiffness: 240, damping: 24 } as const;
-const TUCK_SPRING = { mass: 1, stiffness: 290, damping: 28 } as const;
+const SETTLE_SPRING = MOTION_TOKENS.springs.move;
+const TUCK_SPRING = MOTION_TOKENS.springs.control;
 
 export function ComputerStage(props: {
   controller: ComputerStageController;
@@ -660,7 +661,7 @@ export function ComputerStage(props: {
                   effect(() => {
                     if (visible()) {
                       if (reduceMotion()) scale.set(1);
-                      else void scale.spring(1, { mass: 1, stiffness: 185, damping: 18 });
+                      else void scale.spring(1, MOTION_TOKENS.springs.enter);
                     } else scale.set(0.72);
                   });
                   cleanup(() => {

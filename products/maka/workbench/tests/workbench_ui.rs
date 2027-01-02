@@ -72,6 +72,8 @@ mod interaction_human_handover;
 mod interaction_permission_scope;
 #[path = "workbench_ui/interaction_question_stepper.rs"]
 mod interaction_question_stepper;
+#[path = "workbench_ui/live_nook_stage.rs"]
+mod live_nook_stage;
 #[path = "workbench_ui/maka_ui_gallery.rs"]
 mod maka_ui_gallery;
 #[path = "workbench_ui/maka_ui_patterns.rs"]

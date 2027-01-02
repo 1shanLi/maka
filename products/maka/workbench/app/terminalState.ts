@@ -610,6 +610,11 @@ export function createTerminals(
             models.delete(ref);
             modelVersion.set(modelVersion() + 1);
           },
+          // Only personal shells or the explicitly opened full-view Agent terminal auto-acquire.
+          // Passive background/LiveNook models wait for explicit user focus or takeControl().
+          autoAcquire: () =>
+            entry.initiator !== 'agent' ||
+            (options.active() === 'agent-terminals' && agent()?.target.ref === ref),
         },
         initialSize,
       );
@@ -626,6 +631,13 @@ export function createTerminals(
     const row = shells().find((s) => s.value().result.ref === ref);
     if (!row || !scope) return null;
     return modelFor(row.value());
+  };
+
+  const agentModelFor = (entry: ResourceUpdate): TerminalModel | null => {
+    if (!scope || entry.initiator !== 'agent' || !owns(entry.sessionId)) return null;
+    const existing = models.get(entry.result.ref);
+    if (existing) return existing;
+    return modelFor(entry);
   };
 
   const open = (entry: ResourceUpdate) => {
@@ -1163,6 +1175,7 @@ export function createTerminals(
     selected,
     selectedShellRef,
     modelForRef,
+    agentModelFor,
     selectTab,
     focusPane,
     closing,
@@ -1217,6 +1230,7 @@ function createTerminal(
     mutate: typeof terminalMutation;
     onSignal(kind: TerminalAttention): void;
     removed(): void;
+    autoAcquire?: () => boolean;
   },
   startSize: TerminalSize,
 ) {
@@ -1242,6 +1256,13 @@ function createTerminal(
     frame = undefined;
     repaint = refresh;
     repaint?.();
+    return () => {
+      if (refresh && repaint === refresh) {
+        if (frame !== undefined) cancelAnimationFrame(frame);
+        frame = undefined;
+        repaint = undefined;
+      }
+    };
   };
   const focusRequested = signal(false);
   const state = signal<'idle' | 'loading' | 'live' | 'closed' | 'unavailable' | 'failed'>('idle');
@@ -1366,6 +1387,9 @@ function createTerminal(
     })();
   };
 
+  // Agent PTY models never auto-acquire the exclusive controller lease during passive observation;
+  // explicit open/focus/takeOver flows request control via takeControl().
+  const shouldAutoAcquire = () => (hooks.autoAcquire ? hooks.autoAcquire() : !agentOwned());
   const observe = () => {
     const run: Watch<unknown> = { closed: false, stream: null };
     observing = run;
@@ -1396,8 +1420,10 @@ function createTerminal(
                 entry.set(next);
                 const nowControllable = handoverControllable();
                 if (!wasControllable && nowControllable) {
-                  focusRequested.set(true);
-                  acquireRequested();
+                  if (shouldAutoAcquire()) {
+                    focusRequested.set(true);
+                    acquireRequested();
+                  }
                 } else if (wasControllable && !nowControllable) {
                   resetControl();
                 }
@@ -1674,27 +1700,75 @@ function createTerminal(
       (handoverControllable() && Boolean(refusal()) && terminalRunning(entry())),
     update(value: ResourceUpdate) {
       if (alive && value.sessionId === target.sessionId && value.result.ref === target.ref) {
-        const prev = entry();
+        const prev = untracked(entry);
         if (value.result.revision < prev.result.revision) return;
         const startingNow = prev.result.status === 'starting';
-        const wasControllable = handoverControllable();
+        const wasControllable = untracked(handoverControllable);
         if (grid || !observing) {
-          // Durable list refreshes omit ephemeral awaitingInput; keep the live watch state while running.
-          const merged =
+          // While terminal.watch is active, preserve its live overlays if a durable refresh lacks them.
+          const keepAwait =
             observing &&
             agentOwned() &&
             terminalRunning(value) &&
             value.result.awaitingInput === undefined &&
-            prev.result.awaitingInput !== undefined
-              ? { ...value, result: { ...value.result, awaitingInput: prev.result.awaitingInput } }
+            prev.result.awaitingInput !== undefined;
+          const keepHandover =
+            observing &&
+            agentOwned() &&
+            terminalRunning(value) &&
+            value.result.activeHandover === undefined &&
+            prev.result.activeHandover !== undefined;
+          const merged =
+            keepAwait || keepHandover
+              ? {
+                  ...value,
+                  result: {
+                    ...value.result,
+                    ...(keepAwait ? { awaitingInput: prev.result.awaitingInput } : {}),
+                    ...(keepHandover ? { activeHandover: prev.result.activeHandover } : {}),
+                  },
+                }
               : value;
-          entry.set(merged);
+          const prevAwait = prev.result.awaitingInput;
+          const nextAwait = merged.result.awaitingInput;
+          const sameAwait =
+            prevAwait === nextAwait ||
+            (Boolean(prevAwait) &&
+              Boolean(nextAwait) &&
+              prevAwait!.kind === nextAwait!.kind &&
+              (prevAwait!.kind !== 'explicit_handover' ||
+                (nextAwait!.kind === 'explicit_handover' &&
+                  prevAwait!.reason === nextAwait!.reason)) &&
+              (prevAwait!.kind !== 'suspected_prompt' ||
+                (nextAwait!.kind === 'suspected_prompt' &&
+                  (prevAwait!.prompt ?? null) === (nextAwait!.prompt ?? null))));
+          const prevHo = prev.result.activeHandover;
+          const nextHo = merged.result.activeHandover;
+          const sameHandover =
+            prevHo === nextHo ||
+            (Boolean(prevHo) &&
+              Boolean(nextHo) &&
+              prevHo!.requestId === nextHo!.requestId &&
+              prevHo!.deadlineAt === nextHo!.deadlineAt);
+          const sameMetadata =
+            prev.result.revision === merged.result.revision &&
+            prev.result.status === merged.result.status &&
+            prev.result.updatedAt === merged.result.updatedAt &&
+            prev.result.output === merged.result.output &&
+            sameAwait &&
+            sameHandover;
+          if (!sameMetadata) {
+            entry.set(merged);
+          }
         }
         const nowControllable = handoverControllable();
-        if (startingNow && value.result.status === 'running') acquireRequested();
-        else if (!wasControllable && nowControllable) {
-          focusRequested.set(true);
-          acquireRequested();
+        if (startingNow && value.result.status === 'running') {
+          if (shouldAutoAcquire()) acquireRequested();
+        } else if (!wasControllable && nowControllable) {
+          if (shouldAutoAcquire()) {
+            focusRequested.set(true);
+            acquireRequested();
+          }
         } else if (wasControllable && !nowControllable) {
           resetControl();
         }
@@ -1709,7 +1783,7 @@ function createTerminal(
       active.set(true);
       if (!grid || agentOwned()) observe();
       follow();
-      acquireRequested();
+      if (shouldAutoAcquire()) acquireRequested();
     },
     suspend,
     data,
@@ -1782,6 +1856,34 @@ function createTerminal(
     },
   };
   return model;
+}
+
+export function createAgentTerminalModel(
+  host: Host,
+  initial: ResourceUpdate,
+  options?: {
+    admitted?: () => boolean;
+    onRemoved?: () => void;
+    size?: TerminalSize;
+    autoAcquire?: boolean;
+  },
+): TerminalModel {
+  const scope = host.session(initial.sessionId);
+  return createTerminal(
+    host,
+    initial,
+    scope,
+    {
+      admitted: options?.admitted ?? (() => true),
+      mutate: terminalMutation,
+      onSignal: () => {},
+      removed: options?.onRemoved ?? (() => {}),
+      ...(options?.autoAcquire !== undefined
+        ? { autoAcquire: () => Boolean(options.autoAcquire) }
+        : {}),
+    },
+    options?.size ?? DEFAULT_SIZE,
+  );
 }
 
 export type TerminalModel = ReturnType<typeof createTerminal>;

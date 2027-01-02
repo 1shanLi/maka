@@ -26,6 +26,7 @@ import {
   type ComputerFrame,
   type ComputerFrameSource,
 } from './computerFrames';
+import type { LiveNookBridge } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import type { ComputerStageController, ComputerTarget } from './computerStageController';
 import { tr } from '../../../shared/ui/locale';
 
@@ -100,6 +101,12 @@ export function ComputerStageView(props: {
   source(): ComputerFrameSource | null;
   visible(): boolean;
   needsAttention?(): boolean;
+  liveNook?: LiveNookBridge;
+  sessionTitle?(): string;
+  onTakeOver?(): void;
+  onHandBack?(): void;
+  onCancel?(): void;
+  canCancel?(): boolean;
   viewport: { width: number; height: number };
   report(reason: unknown): void;
 }) {
@@ -118,6 +125,154 @@ export function ComputerStageView(props: {
   const hasContent = computed(
     () => props.controller.targets().length > 0 || props.controller.fault() !== null,
   );
+  const presentTarget = (target: ComputerTarget) => {
+    if (!parent || !live.canPresent(target)) return;
+    const state = parent.state();
+    const content = state?.contentBounds;
+    const area = !state?.nativeContentBounds
+      ? undefined
+      : target.kind === 'browser' && content
+        ? {
+            x: content.origin.x,
+            y: content.origin.y,
+            width: content.size.width,
+            height: content.size.height,
+          }
+        : state?.nativeContentBounds;
+    const action = area
+      ? live.present(target, {
+          x: area.x + 24,
+          y: area.y + 24,
+          width: area.width - 48,
+          height: area.height - 48,
+        })
+      : Promise.reject(new Error(tr('computer.window_placement_unavailable')));
+    void action.catch(props.report);
+  };
+
+  // Track LiveFrame decode failures so errors surface cleanly in HandBar instead of being swallowed.
+  const decodeFailures = signal<ReadonlyMap<string, string>>(new Map());
+  const decodeReady = signal<ReadonlyMap<string, string>>(new Map());
+
+  // When hosted in Workbench, publish this session's live Desktop/Browser feed into the
+  // Workbench-global LiveNookStage without tying registration to pane visibility.
+  effect(() => {
+    const bridge = props.liveNook;
+    const source = props.source();
+    if (!bridge || !source || !hasContent()) return;
+    const slotId = 'computer:' + source.sessionId;
+    const activeTarget = () => {
+      const selectedId = props.controller.selected();
+      return (
+        props.controller.targets().find((item) => item.id === selectedId) ??
+        props.controller.targets()[0] ??
+        null
+      );
+    };
+    const activeFrame = () => {
+      const target = activeTarget();
+      const snapshot = props.controller.snapshot();
+      if (!target || !snapshot) return undefined;
+      const value = live.frames().get(target.id);
+      return value &&
+        value.sessionId === source.sessionId &&
+        value.bindingId === snapshot.bindingId &&
+        value.targetId === target.id &&
+        value.revision === target.revision
+        ? value
+        : undefined;
+    };
+    const activeError = () => {
+      const fault = props.controller.fault();
+      if (fault !== null) return String(fault);
+      const target = activeTarget();
+      if (!target) return null;
+      return decodeFailures().get(target.id) ?? live.errors().get(target.id) ?? null;
+    };
+    const unregister = bridge.registerComputer({
+      id: slotId,
+      sessionId: source.sessionId,
+      sessionTitle: () => props.sessionTitle?.() || tr('computer.title'),
+      title: () => activeTarget()?.title ?? tr('computer.title'),
+      kind: () => (activeTarget()?.kind === 'browser' ? 'browser' : 'desktop'),
+      live: props.controller.live,
+      finished: props.controller.finished,
+      needsAttention: () => Boolean(props.needsAttention?.()),
+      hasError: () => activeError() !== null,
+      errorText: activeError,
+      mediaSize: () => {
+        const frame = activeFrame();
+        return frame ? { width: frame.width, height: frame.height } : null;
+      },
+      pinned: props.controller.pinned,
+      following: props.controller.following,
+      canCancel: props.canCancel,
+      takeOver() {
+        props.onTakeOver?.();
+        const target = activeTarget();
+        if (target && props.controller.live()) presentTarget(target);
+      },
+      handBack() {
+        props.onHandBack?.();
+        parent?.focus();
+      },
+      ...(props.onCancel ? { cancel: () => props.onCancel?.() } : {}),
+      retry: props.controller.retry,
+      togglePin: props.controller.togglePin,
+      follow: props.controller.follow,
+      renderBody: () => (
+        <View style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          <LiveFrame
+            frame={activeFrame}
+            error={() => activeError() ?? undefined}
+            ready={(value) => {
+              const target = activeTarget();
+              const frame = activeFrame();
+              if (!target) return;
+              const identity = value && frame ? frameAuthority(frame) : undefined;
+              if (untracked(decodeReady).get(target.id) === identity) return;
+              const next = new Map(untracked(decodeReady));
+              if (identity === undefined) next.delete(target.id);
+              else next.set(target.id, identity);
+              decodeReady.set(next);
+            }}
+            failed={(message) => {
+              const target = activeTarget();
+              if (!target) return;
+              if ((untracked(decodeFailures).get(target.id) ?? null) === message) return;
+              const next = new Map(untracked(decodeFailures));
+              if (message === null) next.delete(target.id);
+              else next.set(target.id, message);
+              decodeFailures.set(next);
+            }}
+            report={props.report}
+          />
+        </View>
+      ),
+    });
+    cleanup(unregister);
+  });
+
+  effect(() => {
+    const bridge = props.liveNook;
+    const source = props.source();
+    if (!bridge || !source || !hasContent()) return;
+    props.controller.targets();
+    props.controller.selected();
+    props.controller.live();
+    props.controller.finished();
+    props.controller.pinned();
+    props.controller.following();
+    props.controller.fault();
+    props.needsAttention?.();
+    live.frames();
+    live.errors();
+    decodeFailures();
+    bridge.sync('computer:' + source.sessionId);
+  });
+
+  if (props.liveNook) return null;
+
   return (
     <If when={visible() && hasContent()}>
       <Each of={props.source() ? [props.source()!] : []} key={(owner) => owner}>

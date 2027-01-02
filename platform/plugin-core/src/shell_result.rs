@@ -19,7 +19,7 @@
 
 //! Bounded shell result contracts shared by model and client projections.
 use crate::{
-    shell_run::{AwaitingInput, PipeStream},
+    shell_run::{ActiveHandover, AwaitingInput, PipeStream},
     terminal::TerminalCursor,
 };
 use schemars::JsonSchema;
@@ -110,6 +110,13 @@ pub struct ShellSnapshot {
     )]
     #[schemars(with = "AwaitingInput")]
     pub awaiting_input: Option<AwaitingInput>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    #[schemars(with = "ActiveHandover")]
+    pub active_handover: Option<ActiveHandover>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

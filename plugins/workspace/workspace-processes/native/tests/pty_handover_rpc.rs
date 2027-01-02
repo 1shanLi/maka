@@ -387,6 +387,9 @@ impl NativeCallAccess for HandoverAgentAccess {
 struct RpcEnv {
     dir: tempfile::TempDir,
     host: Arc<Host>,
+    session_store: maka_event_log::SessionStore,
+    permission_basis: maka_sandbox::workspace::PermissionBasis,
+    workspace_dir: std::path::PathBuf,
     serve_stop: CancellationToken,
     serve_task: tokio::task::JoinHandle<()>,
     session_id: String,
@@ -646,8 +649,9 @@ impl RpcEnv {
             .unwrap()
             .configuration;
 
+        let permission_basis = resolved_cfg.permission_basis();
         let (work_lease, _effects) = session_store
-            .work_scope(Some(resolved_cfg.permission_basis()))
+            .work_scope(Some(permission_basis))
             .await
             .unwrap()
             .accept(CancellationToken::new());
@@ -699,6 +703,9 @@ impl RpcEnv {
         Self {
             dir,
             host,
+            session_store,
+            permission_basis,
+            workspace_dir,
             serve_stop,
             serve_task,
             session_id,
@@ -1296,5 +1303,416 @@ async fn handover_suspected_prompt_stays_writable_between_first_char_and_enter()
     .await;
     let _ = acquire.close().await;
     let _ = process_mutate(&env.agent_req, "stop", json!({ "ref": proc_ref })).await;
+    let _dir = env.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn watch_list_surfaces_live_secret_prompt_without_individual_watch() {
+    let env = RpcEnv::start().await;
+
+    // Subscribe to terminal.watchList BEFORE any PTY enters !ECHO (never calling terminal.watch).
+    let mut watch_list = env
+        .ui
+        .call(
+            "terminal",
+            "watchList".into(),
+            json!({ "sessionId": env.session_id, "offset": 0, "humanOnly": false }),
+            Attachments::default(),
+        )
+        .await
+        .unwrap();
+    watch_list.start().await.unwrap();
+    let first = watch_list.receive().await.unwrap();
+    if matches!(first, Reply::Subscribed) {
+        let initial = watch_list.pull().await.unwrap();
+        assert!(matches!(initial, Reply::Item { .. }), "{initial:?}");
+    }
+
+    // Start two background PTYs; the second enters !ECHO after a short delay.
+    let first_pty = process_mutate(
+        &env.agent_req,
+        "execute",
+        json!({
+            "command": "printf 'WORKER_1_RUNNING\n'; sleep 10",
+            "login": false,
+            "run_in_background": true,
+            "pty": true
+        }),
+    )
+    .await;
+    assert_eq!(first_pty["kind"], "completed", "{first_pty}");
+    let first_ref = first_pty["value"]["ref"].as_str().unwrap().to_owned();
+
+    let second_pty = process_mutate(
+        &env.agent_req,
+        "execute",
+        json!({
+            "command": "sleep 0.2; stty -echo; printf 'Password: '; IFS= read -r pw; stty echo; printf '\nUNLOCKED\n'; sleep 5",
+            "login": false,
+            "run_in_background": true,
+            "pty": true
+        }),
+    )
+    .await;
+    assert_eq!(second_pty["kind"], "completed", "{second_pty}");
+    let second_ref = second_pty["value"]["ref"].as_str().unwrap().to_owned();
+
+    // Expect watchList itself to emit live awaitingInput = secret_prompt for second_ref.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    let mut saw_secret_prompt = false;
+    while tokio::time::Instant::now() < deadline {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let item = match tokio::time::timeout(remaining, watch_list.pull()).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(err)) => panic!("watchList error: {err:?}"),
+            Err(_) => break,
+        };
+        if let Reply::Item { value } = item {
+            let resources = value["value"]["resources"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if resources.iter().any(|res| {
+                res["result"]["ref"].as_str() == Some(second_ref.as_str())
+                    && res["result"]["awaitingInput"]["kind"].as_str() == Some("secret_prompt")
+            }) {
+                saw_secret_prompt = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        saw_secret_prompt,
+        "terminal.watchList must surface live secret_prompt for unselected background PTY {second_ref}"
+    );
+
+    // One-shot terminal.list must also overlay live awaitingInput.
+    let listed = client_query(
+        &env.ui,
+        "list",
+        json!({ "sessionId": env.session_id, "offset": 0, "humanOnly": false }),
+    )
+    .await;
+    assert!(
+        listed["value"]["resources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|res| {
+                res["result"]["ref"].as_str() == Some(second_ref.as_str())
+                    && res["result"]["awaitingInput"]["kind"].as_str() == Some("secret_prompt")
+            }),
+        "terminal.list must overlay live awaitingInput: {listed}"
+    );
+
+    let _ = watch_list.close().await;
+    let _ = process_mutate(&env.agent_req, "stop", json!({ "ref": first_ref })).await;
+    let _ = process_mutate(&env.agent_req, "stop", json!({ "ref": second_ref })).await;
+    let _dir = env.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn watch_list_live_only_surfaces_secret_prompt_past_70_historical_runs() {
+    let env = RpcEnv::start().await;
+
+    // Seed one real finished run to obtain the exact provider prefix, then insert 70
+    // finished historical ShellRun rows that sort ahead of newly spawned PTY IDs so durable
+    // page 0 (64 entries) excludes the new live PTY.
+    let probe = process_mutate(
+        &env.agent_req,
+        "execute",
+        json!({ "command": "true", "login": false, "run_in_background": true }),
+    )
+    .await;
+    assert_eq!(probe["kind"], "completed", "{probe}");
+    let probe_ref = probe["value"]["ref"].as_str().unwrap();
+    // Wait briefly so the probe pipe exits before checking liveOnly == 0.
+    for _ in 0..40 {
+        let snap = client_query(
+            &env.ui,
+            "list",
+            json!({ "sessionId": env.session_id, "offset": 0, "humanOnly": false, "liveOnly": true }),
+        )
+        .await;
+        if snap["value"]["total"] == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let probe_id = probe_ref
+        .strip_prefix("maka://runtime/background-tasks/")
+        .unwrap();
+    let prefix_len = probe_id.rfind('_').unwrap() + 1;
+    let provider_prefix = &probe_id[..prefix_len];
+
+    let now = maka_agent_authority::now();
+    for i in 0..70u32 {
+        let id = format!("{provider_prefix}00000000-0000-0000-0000-{i:012x}");
+        let run = maka_plugin_core::shell_run::ShellRun {
+            id: id.clone(),
+            session_id: env.session_id.clone(),
+            source_work_id: Some("hist-work".into()),
+            correlation: json!({}),
+            command: format!("echo hist-{i}"),
+            cwd: env.workspace_dir.to_string_lossy().into_owned(),
+            visibility: maka_plugin_core::shell_run::ShellVisibility::Model,
+            permissions: maka_plugin_core::shell_run::ShellPermissions {
+                basis: env.permission_basis,
+                sandbox: Sandbox::Disabled,
+            },
+            started_at: now,
+            updated_at: now,
+            timeout_ms: None,
+            revision: 1,
+            state: maka_plugin_core::shell_run::ShellState::Starting,
+            output: maka_plugin_core::shell_run::ShellOutput::Pipes {
+                stdout: String::new(),
+                stderr: String::new(),
+                latest_stream: Some(maka_plugin_core::shell_run::PipeStream::Stdout),
+                stdout_truncated: false,
+                stderr_truncated: false,
+            },
+        };
+        env.session_store.create_shell_run(run).await.unwrap();
+        env.session_store
+            .patch_shell_run(
+                &env.session_id,
+                &id,
+                maka_plugin_core::shell_run::ShellPatch {
+                    state: Some(maka_plugin_core::shell_run::ShellState::Running),
+                    updated_at: Some(now),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        env.session_store
+            .patch_shell_run(
+                &env.session_id,
+                &id,
+                maka_plugin_core::shell_run::ShellPatch {
+                    state: Some(maka_plugin_core::shell_run::ShellState::Terminal {
+                        completed_at: now,
+                        outcome: maka_plugin_core::shell_run::ShellOutcome::Completed,
+                        observed_at: None,
+                    }),
+                    updated_at: Some(now),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    // Subscribe to liveOnly watchList (never reads historical SQLite rows).
+    let mut watch_live = env
+        .ui
+        .call(
+            "terminal",
+            "watchList".into(),
+            json!({ "sessionId": env.session_id, "offset": 0, "humanOnly": false, "liveOnly": true }),
+            Attachments::default(),
+        )
+        .await
+        .unwrap();
+    watch_live.start().await.unwrap();
+    let first = watch_live.receive().await.unwrap();
+    let initial = if matches!(first, Reply::Subscribed) {
+        watch_live.pull().await.unwrap()
+    } else {
+        first
+    };
+    if let Reply::Item { value } = initial {
+        assert_eq!(
+            value["value"]["total"], 0,
+            "liveOnly must not return finished history: {value}"
+        );
+        assert!(value["value"]["nextOffset"].is_null());
+    } else {
+        panic!("expected initial Item from liveOnly watchList, got: {initial:?}");
+    }
+
+    // Verify liveOnly watchList also receives live background pipe processes (pipes.rs live_changes).
+    let live_pipe = process_mutate(
+        &env.agent_req,
+        "execute",
+        json!({
+            "command": "sleep 5",
+            "login": false,
+            "run_in_background": true,
+            "pty": false
+        }),
+    )
+    .await;
+    assert_eq!(live_pipe["kind"], "completed", "{live_pipe}");
+    let pipe_ref = live_pipe["value"]["ref"].as_str().unwrap().to_owned();
+    let pipe_deadline = tokio::time::Instant::now() + Duration::from_secs(4);
+    let mut saw_pipe = false;
+    while tokio::time::Instant::now() < pipe_deadline {
+        let rem = pipe_deadline.saturating_duration_since(tokio::time::Instant::now());
+        let item = match tokio::time::timeout(rem, watch_live.pull()).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(err)) => panic!("liveOnly watchList pipe error: {err:?}"),
+            Err(_) => break,
+        };
+        if let Reply::Item { value } = item
+            && value["value"]["resources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|r| r["result"]["ref"].as_str() == Some(pipe_ref.as_str()))
+        {
+            saw_pipe = true;
+            break;
+        }
+    }
+    assert!(
+        saw_pipe,
+        "liveOnly watchList must surface live pipe process {pipe_ref}"
+    );
+    let _ = process_mutate(&env.agent_req, "stop", json!({ "ref": pipe_ref })).await;
+
+    // Start a live PTY that enters !ECHO; durable page 0 has 64 historical rows and hides it.
+    let live_pty = process_mutate(
+        &env.agent_req,
+        "execute",
+        json!({
+            "command": "sleep 0.15; stty -echo; printf 'Password: '; IFS= read -r pw; stty echo; sleep 5",
+            "login": false,
+            "run_in_background": true,
+            "pty": true
+        }),
+    )
+    .await;
+    assert_eq!(live_pty["kind"], "completed", "{live_pty}");
+    let live_ref = live_pty["value"]["ref"].as_str().unwrap().to_owned();
+
+    // Confirm durable page 0 really truncates before live_ref (proving page-2 pressure).
+    let durable_p0 = client_query(
+        &env.ui,
+        "list",
+        json!({ "sessionId": env.session_id, "offset": 0, "humanOnly": false }),
+    )
+    .await;
+    assert!(
+        durable_p0["value"]["nextOffset"]
+            .as_u64()
+            .is_some_and(|n| n > 0 && n <= 64),
+        "expected durable page 0 to paginate before all 70+ rows: {durable_p0}"
+    );
+    assert!(
+        !durable_p0["value"]["resources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|res| res["result"]["ref"].as_str() == Some(live_ref.as_str())),
+        "expected durable page 0 to exclude live_ref past 70 historical rows"
+    );
+
+    // liveOnly watchList MUST surface live_ref's first !ECHO immediately with total == 1 and nextOffset == null.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+    let mut saw_secret = false;
+    while tokio::time::Instant::now() < deadline {
+        let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let item = match tokio::time::timeout(rem, watch_live.pull()).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(err)) => panic!("liveOnly watchList error: {err:?}"),
+            Err(_) => break,
+        };
+        if let Reply::Item { value } = item {
+            assert!(value["value"]["nextOffset"].is_null());
+            let resources = value["value"]["resources"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if resources.len() == 1
+                && resources[0]["result"]["ref"].as_str() == Some(live_ref.as_str())
+                && resources[0]["result"]["awaitingInput"]["kind"].as_str() == Some("secret_prompt")
+            {
+                saw_secret = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        saw_secret,
+        "liveOnly watchList must surface live PTY !ECHO even with >70 historical runs"
+    );
+
+    // Also verify: after !ECHO is already active, calling handover(timeoutMs: 250) without reason
+    // publishes Host activeHandover { requestId, deadlineAt } with exact 250ms deadline AND
+    // the interaction is already established before activeHandover is emitted.
+    let agent_req = env.agent_req.clone();
+    let handover_ref = live_ref.clone();
+    let handover_task = tokio::spawn(async move {
+        process_mutate(
+            &agent_req,
+            "handover",
+            json!({
+                "ref": handover_ref,
+                "timeoutMs": 250
+            }),
+        )
+        .await
+    });
+
+    let deadline2 = tokio::time::Instant::now() + Duration::from_secs(4);
+    let mut saw_active_handover = false;
+    while tokio::time::Instant::now() < deadline2 {
+        let rem = deadline2.saturating_duration_since(tokio::time::Instant::now());
+        let item = match tokio::time::timeout(rem, watch_live.pull()).await {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(err)) => panic!("liveOnly watchList error: {err:?}"),
+            Err(_) => break,
+        };
+        if let Reply::Item { value } = item {
+            let resources = value["value"]["resources"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if let Some(res) = resources
+                .iter()
+                .find(|r| r["result"]["ref"].as_str() == Some(live_ref.as_str()))
+                && let Some(ah) = res["result"].get("activeHandover")
+                && let Some(req_id) = ah["requestId"].as_str()
+                && let Some(deadline_at) = ah["deadlineAt"].as_u64()
+            {
+                // Interaction MUST already be established when activeHandover arrives (zero race).
+                let pending = env
+                    .interactions
+                    .pending()
+                    .into_iter()
+                    .find(|rec| rec.request_id == req_id)
+                    .expect(
+                        "interaction must already be established when activeHandover is published",
+                    );
+                assert!(
+                    deadline_at >= pending.created_at + 250
+                        && deadline_at <= pending.created_at + 250 + 2_000,
+                    "activeHandover.deadlineAt ({deadline_at}) must anchor at post-establish + 250ms (created_at={})",
+                    pending.created_at
+                );
+                saw_active_handover = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        saw_active_handover,
+        "liveOnly watchList must publish activeHandover with exact 250ms deadline even when already in secret_prompt"
+    );
+
+    let handover_result = tokio::time::timeout(Duration::from_secs(5), handover_task)
+        .await
+        .expect("handover 250ms timeout")
+        .unwrap();
+    assert_eq!(handover_result["kind"], "completed", "{handover_result}");
+    assert_eq!(
+        handover_result["value"]["handover"]["status"],
+        "handover_timed_out"
+    );
+
+    let _ = watch_live.close().await;
+    let _ = process_mutate(&env.agent_req, "stop", json!({ "ref": live_ref })).await;
     let _dir = env.shutdown().await;
 }

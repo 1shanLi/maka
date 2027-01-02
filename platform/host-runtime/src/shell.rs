@@ -76,6 +76,7 @@ pub(super) type Update = Option<std::result::Result<Arc<ShellObservation>, Arc<S
 pub struct ShellResources {
     log: Arc<RootStore>,
     active: Active,
+    live_changes: Arc<watch::Sender<u64>>,
     workers: TaskTracker,
     shutdown: CancellationToken,
     cleanup_unconfirmed: Arc<AtomicBool>,
@@ -84,9 +85,11 @@ pub struct ShellResources {
 
 impl ShellResources {
     pub fn new(log: Arc<RootStore>, shutdown: CancellationToken) -> Self {
+        let (live_changes, _) = watch::channel(0);
         Self {
             log,
             active: Arc::default(),
+            live_changes: Arc::new(live_changes),
             workers: TaskTracker::new(),
             shutdown,
             cleanup_unconfirmed: Arc::default(),
@@ -153,9 +156,11 @@ impl ShellResources {
                 handover: handover_tx,
             }),
         };
+        let live_changes = self.live_changes.clone();
         let owner = Residency {
             key: key.clone(),
             active: self.active.clone(),
+            live_changes: live_changes.clone(),
             _tracked: self.workers.token(),
         };
         let log = self.log.clone();
@@ -163,6 +168,8 @@ impl ShellResources {
         active.insert(key, handle.clone());
         // Release the map before spawn: failure drops Residency on this thread.
         drop(active);
+        self.live_changes
+            .send_modify(|seq| *seq = seq.wrapping_add(1));
         std::thread::Builder::new()
             .name("maka-pty".into())
             .spawn(move || {
@@ -177,6 +184,7 @@ impl ShellResources {
                             record: Arc::new(record),
                             commands: receiver,
                             updates: updates.clone(),
+                            live_changes,
                             handover: handover_rx,
                             cancellation,
                             stop,
@@ -218,6 +226,52 @@ impl ShellResources {
             .unwrap()
             .get(&(session.into(), id.into()))
             .cloned()
+    }
+
+    /// Live ephemeral awaiting-input and handover metadata from an in-memory handle without touching SQLite.
+    pub fn live_overlay(
+        &self,
+        session: &str,
+        id: &str,
+    ) -> (
+        Option<maka_plugin_core::shell_run::AwaitingInput>,
+        Option<maka_plugin_core::shell_run::ActiveHandover>,
+    ) {
+        let Some(Ok(observation)) = self.get(session, id).and_then(|handle| handle.latest()) else {
+            return (None, None);
+        };
+        if !observation.record.state.active() {
+            return (None, None);
+        }
+        (
+            observation.awaiting_input.clone(),
+            observation.active_handover.clone(),
+        )
+    }
+
+    /// All currently live/resident observations for a session and provider prefix, directly from memory
+    /// with zero SQLite reads and zero historical pagination.
+    pub fn active_observations(&self, session: &str, prefix: &str) -> Vec<Arc<ShellObservation>> {
+        let handles: Vec<ShellHandle> = {
+            let active = self.active.lock().unwrap();
+            active
+                .iter()
+                .filter(|((sess, id), _)| sess == session && id.starts_with(prefix))
+                .map(|(_, handle)| handle.clone())
+                .collect()
+        };
+        let mut live: Vec<Arc<ShellObservation>> = handles
+            .into_iter()
+            .filter_map(|handle| handle.latest().and_then(std::result::Result::ok))
+            .filter(|obs| obs.record.state.active())
+            .collect();
+        live.sort_by(|a, b| a.record.id.cmp(&b.record.id));
+        live
+    }
+
+    /// Coalescible wakeup whenever resident handles are added/removed or transition live state/handover metadata.
+    pub fn subscribe_live_changes(&self) -> watch::Receiver<u64> {
+        self.live_changes.subscribe()
     }
 
     /// Non-interactive background commands use bounded pipes, never a V8.
@@ -263,15 +317,19 @@ impl ShellResources {
             stop: Arc::clone(&stop),
             pty: None,
         };
+        let live_changes = self.live_changes.clone();
         let owner = Residency {
             key: key.clone(),
             active: self.active.clone(),
+            live_changes: live_changes.clone(),
             _tracked: self.workers.token(),
         };
         let log = self.log.clone();
         let cleanup_unconfirmed = self.cleanup_unconfirmed.clone();
         active.insert(key, handle.clone());
         drop(active);
+        self.live_changes
+            .send_modify(|seq| *seq = seq.wrapping_add(1));
         scheduler.spawn(async move {
             let _owner = owner;
             let result = std::panic::AssertUnwindSafe(async {
@@ -280,7 +338,10 @@ impl ShellResources {
                     lease.store(),
                     record,
                     process,
-                    &updates,
+                    pipes::PipeFeed {
+                        updates: &updates,
+                        live_changes: &live_changes,
+                    },
                     &cancellation,
                     &cleanup_unconfirmed,
                     &stop,
@@ -331,11 +392,16 @@ impl Drop for ShellResources {
 struct Residency {
     key: Key,
     active: Active,
+    live_changes: Arc<watch::Sender<u64>>,
     _tracked: tokio_util::task::task_tracker::TaskTrackerToken,
 }
 impl Drop for Residency {
     fn drop(&mut self) {
-        self.active.lock().unwrap().remove(&self.key);
+        let removed = self.active.lock().unwrap().remove(&self.key);
+        if removed.is_some() {
+            self.live_changes
+                .send_modify(|seq| *seq = seq.wrapping_add(1));
+        }
     }
 }
 

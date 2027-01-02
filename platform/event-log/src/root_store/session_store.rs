@@ -75,6 +75,11 @@ impl SessionStore {
             .query_shell_catalog(session, provider_prefix, offset, visibility)
             .await
     }
+    pub fn subscribe_shell_changes(
+        &self,
+    ) -> Result<tokio::sync::broadcast::Receiver<crate::shell_runs::ShellChange>, StoreError> {
+        Ok(self.owner()?.subscribe_shell_changes())
+    }
     pub async fn change_session_archived<T: serde::de::DeserializeOwned + Send + 'static>(
         &self,
         session: &str,

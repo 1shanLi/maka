@@ -55,10 +55,17 @@ impl Default for StopState {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct ActiveHandoverLease {
+    pub(super) token: u64,
+    pub(super) explicit_reason: Option<String>,
+    pub(super) interaction: Option<maka_plugin_core::shell_run::ActiveHandover>,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct HandoverState {
     pub(super) generation: u64,
-    pub(super) active: Option<(u64, String)>,
+    pub(super) active: Option<ActiveHandoverLease>,
 }
 
 #[derive(Clone)]
@@ -97,14 +104,26 @@ impl ShellHandle {
         self.snapshot.borrow().clone()
     }
 
-    pub fn set_explicit_handover(&self, reason: String) -> Option<u64> {
+    pub fn set_handover(
+        &self,
+        explicit_reason: Option<String>,
+        interaction: Option<maka_plugin_core::shell_run::ActiveHandover>,
+    ) -> Option<u64> {
         let pty = self.pty.as_ref()?;
         let token = NEXT_HANDOVER_TOKEN.fetch_add(1, Ordering::Relaxed);
         pty.handover.send_modify(|state| {
             state.generation += 1;
-            state.active = Some((token, reason));
+            state.active = Some(ActiveHandoverLease {
+                token,
+                explicit_reason,
+                interaction,
+            });
         });
         Some(token)
+    }
+
+    pub fn set_explicit_handover(&self, reason: String) -> Option<u64> {
+        self.set_handover(Some(reason), None)
     }
 
     pub fn clear_explicit_handover(&self, token: u64) -> u64 {
@@ -116,7 +135,7 @@ impl ShellHandle {
             if state
                 .active
                 .as_ref()
-                .is_some_and(|(active, _)| *active == token)
+                .is_some_and(|active| active.token == token)
             {
                 state.generation += 1;
                 state.active = None;

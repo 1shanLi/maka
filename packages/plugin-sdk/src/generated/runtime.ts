@@ -9692,6 +9692,11 @@ export interface TerminalList {
    * `false` for model-visible (`ShellVisibility::Model`), or omitted for all resources.
    */
   humanOnly?: boolean | null;
+  /**
+   * When true, return only currently live/resident resources directly from in-memory
+   * runtime state without scanning durable shell history or paginating at 64 rows.
+   */
+  liveOnly?: boolean | null;
 }
 export interface TerminalTarget {
   sessionId: string;
@@ -9774,11 +9779,20 @@ export interface ShellSnapshot {
   revision: number;
   output?: ShellOutput;
   awaitingInput?: AwaitingInput;
+  activeHandover?: ActiveHandover;
 }
 export interface TerminalCursor {
   x: number;
   y: number;
   visible: boolean;
+}
+/**
+ * Live ephemeral handover metadata published only after the Host interaction
+ * has been established. Never persisted in durable SQLite ShellRun rows.
+ */
+export interface ActiveHandover {
+  requestId: string;
+  deadlineAt: number;
 }
 export interface TerminalLeaseUpdate {
   controllerId: string;

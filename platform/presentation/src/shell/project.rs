@@ -25,7 +25,7 @@ use crate::ProjectionError;
 use maka_plugin_core::shell_run::ShellOutcome;
 use maka_plugin_core::shell_run::ShellOutput as StoredOutput;
 use maka_plugin_core::shell_run::ShellState;
-use maka_plugin_core::shell_run::{AwaitingInput, ShellObservation, ShellRun};
+use maka_plugin_core::shell_run::{ActiveHandover, AwaitingInput, ShellObservation, ShellRun};
 use maka_plugin_core::terminal::TerminalScreen;
 use std::sync::Arc;
 
@@ -35,21 +35,19 @@ const FIELD_MARKER: &str = "[runtime resource field truncated]";
 const RECOVERY: &str = "If the command is safe to re-run, redirect its output to a file (e.g. `cmd > out.txt 2>&1`) then use Read on that file for the omitted portion. If re-running could repeat side effects, do not. Otherwise work from the kept output above.";
 
 pub fn local_update(record: ShellRun) -> Result<ResourceUpdate, ProjectionError> {
-    project(record, true, None, None)
+    project(record, true, None, None, None)
 }
 
 pub fn local_observation(observation: ShellObservation) -> Result<ResourceUpdate, ProjectionError> {
-    let awaiting_input = observation
-        .record
-        .state
-        .active()
-        .then_some(observation.awaiting_input)
-        .flatten();
+    let active = observation.record.state.active();
+    let awaiting_input = active.then_some(observation.awaiting_input).flatten();
+    let active_handover = active.then_some(observation.active_handover).flatten();
     project(
         (*observation.record).clone(),
         true,
         observation.preview,
         awaiting_input,
+        active_handover,
     )
 }
 
@@ -59,7 +57,19 @@ pub fn local_state(record: ShellRun) -> Result<ShellSnapshot, ProjectionError> {
 
 /// The same canonical ownership/source envelope without terminal output.
 pub fn local_metadata(record: ShellRun) -> Result<ResourceUpdate, ProjectionError> {
-    project(record, false, None, None)
+    local_metadata_with_live(record, None, None)
+}
+
+/// Canonical ownership/source metadata without terminal output, overlaid with live runtime state.
+pub fn local_metadata_with_live(
+    record: ShellRun,
+    awaiting_input: Option<AwaitingInput>,
+    active_handover: Option<ActiveHandover>,
+) -> Result<ResourceUpdate, ProjectionError> {
+    let active = record.state.active();
+    let awaiting = active.then_some(awaiting_input).flatten();
+    let handover = active.then_some(active_handover).flatten();
+    project(record, false, None, awaiting, handover)
 }
 
 fn project(
@@ -67,6 +77,7 @@ fn project(
     include_output: bool,
     preview: Option<Arc<TerminalScreen>>,
     awaiting_input: Option<AwaitingInput>,
+    active_handover: Option<ActiveHandover>,
 ) -> Result<ResourceUpdate, ProjectionError> {
     record
         .validate_metadata()
@@ -112,6 +123,7 @@ fn project(
         revision: record.revision,
         output: include_output.then(|| model_output(record.output, preview)),
         awaiting_input,
+        active_handover,
     };
     bound(&mut result)?;
     Ok(ResourceUpdate {

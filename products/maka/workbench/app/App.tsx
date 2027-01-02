@@ -138,6 +138,10 @@ import {
 import { createPaneSessionCoordinator } from './sessionLifecycle';
 import { Toaster } from './Feedback';
 import { BakaCapsuleWindow } from './floating/BakaCapsuleWindow';
+import { GlobalLiveNookSources } from './nook/globalLiveNookSources';
+import { LiveNookStage } from './nook/LiveNookStage';
+import { createConversationNookBridge } from './nook/liveNookBridges';
+import { createLiveNookRegistry, LiveNookProvider } from './nook/liveNookRegistry';
 import { UpdateCountdownBanner } from './UpdateCountdownBanner';
 import { WhatsNewOverlay } from './WhatsNew';
 import {
@@ -2784,8 +2788,13 @@ function App(
     if (!settingsOpened() || settingsOwner() !== null) return;
     cleanup(keymap.bind('escape', () => closeSettings(), { when: 'always' }));
   });
+  const liveNook = createLiveNookRegistry('top right');
+  const liveNookBridge = createConversationNookBridge(liveNook);
+  const rootViewport = signal({ width: 1200, height: 800 });
+
   const shell: ConversationShell = {
     roomDirectory,
+    liveNook: liveNookBridge,
     get fleet() {
       return fleet;
     },
@@ -3218,6 +3227,7 @@ function App(
     return {
       sessionId: () => pane.ref.sessionId,
       roomDirectory,
+      liveNook: liveNookBridge,
       visible: () => shell.visible() && sideVisible(sides().indexOf(pane)),
       paneVisible: () => conversationPaneVisible() && sideVisible(sides().indexOf(pane)),
       blocked,
@@ -3766,823 +3776,856 @@ function App(
     }),
   );
   return (
-    <View
-      style={{
-        flex: 1,
-        minHeight: 0,
-        backgroundColor: useResolvedTheme().terminal
-          ? useResolvedTheme().colors.background
-          : useResolvedTheme().surfaces.canvas.background,
-      }}
-    >
-      <If when={!terminal && (topChromeBar || !settingsOpened())}>
-        <WorkbenchTitleBar
-          showToggle={!settingsOpened()}
-          buttonRef={(node) => {
-            sidebarButton = node;
-          }}
-          expanded={isCompactViewport() ? menuOpen() : topChromeSidebar.shown()}
-          peeking={Boolean(sidebarHover?.shown()) || menuOpen()}
-          toggle={toggleSidebar}
-          hover={sidebarHover ? topChromeSidebar.hover : undefined}
-        />
-      </If>
-      <If when={ownTitleBar}>
-        <QuickLauncher
-          quick={props.quick}
-          openSystemPermissions={() => {
-            shell.openSettings(undefined, 'system-permissions');
-            mainWindow?.focus();
-          }}
-          currentSession={() => (isLocal() ? selected() : null)}
-          openMainSession={async (id) => {
-            if (!(await closeLauncher())) return false;
-            return showSession(id);
-          }}
-          openMainStageUri={async (uri) => {
-            if (!(await closeLauncher())) return false;
-            return openMainStageUri(uri, { scope: 'local' });
-          }}
-          prepareUsage={ensureLegacyNotesMigrated}
-          vacate={vacate}
-          open={openLauncherComposer}
-          opened={launcherOpened}
-          conversing={() => assistant() !== null}
-          conversation={() => assistant()!.render()}
-          close={closeLauncher}
-          closed={launcherClosed}
-          registerTrayLauncher={(controls) => {
-            trayLauncherControls = controls;
-            return () => {
-              if (trayLauncherControls === controls) trayLauncherControls = null;
-            };
-          }}
-        />
-      </If>
-      <MainPage visible={() => !settingsOpened()}>
-        <Workbench
-          sidebarHover={sidebarHover}
-          expanded={sidebarExpanded}
-          drawerOpen={menuOpen}
-          sidebarWidth={sidebarWidth}
-          setSidebarWidth={sidebarWidth.set}
-          visible={() => !settingsOpened()}
-          closeDrawer={() => setSidebarExpanded(false)}
-          closeSide={(index) => {
-            if (activeRooms()) activeRooms()!.closeSide();
-            else void openSide(sides()[index]!, null);
-          }}
-          previewShown={() => activeRooms()?.previewShown() ?? (shell.visible() && previewShown())}
-          previewFullscreen={() =>
-            activeRooms()?.previewFullscreen() ?? (shell.visible() && previewFullscreen())
+    <LiveNookProvider value={liveNook}>
+      <View
+        onLayout={({ bounds }) => {
+          const nextW = Math.round(bounds.size.width);
+          const nextH = Math.round(bounds.size.height);
+          const cur = rootViewport();
+          if (nextW > 0 && nextH > 0 && (cur.width !== nextW || cur.height !== nextH)) {
+            rootViewport.set({ width: nextW, height: nextH });
           }
-          togglePreviewFullscreen={() => {
-            if (activeRooms()) return activeRooms()!.togglePreviewFullscreen();
-            if (panel.current() && panel.current() !== 'stage') return;
-            const current = preview();
-            if (current?.setFullscreen) current.setFullscreen(!(current.fullscreen?.() ?? false));
-          }}
-          floatingComposer={() =>
-            shell.visible() ? (session()?.floatingComposer?.() as JSX.Element | null) : null
-          }
-          previewDialog={() =>
-            activeRooms()?.previewDialog() ?? (shell.visible() && previewDialog())
-          }
-          closePreview={() => (activeRooms() ? activeRooms()!.closePreview() : closePreview())}
-          compactPreview={() => !activeRooms() && work.enabled() && work.isBakaSelected()}
-          sides={() =>
-            workspaceSurface() === 'rooms' ? (roomWorkspace()?.sides() ?? []) : sides()
-          }
-          preferredSide={() => activeRooms()?.preferredSide() ?? preferredSide()}
-          card={() => (shell.visible() ? sideCard() : null)}
-          navigation={(peek) => (
-            <View style={{ flex: 1, minHeight: 0 }}>
-              <If
-                when={platform.os === 'web'}
-                else={
-                  <LoadingReveal
-                    loading={!runtime.ready() || landing()}
-                    fallback={<SidebarListSkeleton delay={0} />}
-                  >
-                    {runtime.renderView(
-                      configuration.navigation,
-                      conversationNavigationView,
-                      {
-                        shell: localSidebarShell,
-                        fleet,
-                        get pinSidebar() {
-                          return peek() && canDockSidebar() ? shell.showSidebar : undefined;
-                        },
-                      },
-                      { loading: () => <SidebarListSkeleton /> },
-                    )}
-                  </LoadingReveal>
-                }
-              >
-                <If when={activeViewOwner() !== null} else={renderWebFallbackSidebar()}>
-                  <Each
-                    of={activeViewOwner() ? [activeViewOwner()!] : []}
-                    key={(owner) => owner.key}
-                  >
-                    {(owner) =>
-                      owner().runtime.renderView(
+        }}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          position: 'relative',
+          backgroundColor: useResolvedTheme().terminal
+            ? useResolvedTheme().colors.background
+            : useResolvedTheme().surfaces.canvas.background,
+        }}
+      >
+        <If when={!terminal && (topChromeBar || !settingsOpened())}>
+          <WorkbenchTitleBar
+            showToggle={!settingsOpened()}
+            buttonRef={(node) => {
+              sidebarButton = node;
+            }}
+            expanded={isCompactViewport() ? menuOpen() : topChromeSidebar.shown()}
+            peeking={Boolean(sidebarHover?.shown()) || menuOpen()}
+            toggle={toggleSidebar}
+            hover={sidebarHover ? topChromeSidebar.hover : undefined}
+          />
+        </If>
+        <If when={ownTitleBar}>
+          <QuickLauncher
+            quick={props.quick}
+            openSystemPermissions={() => {
+              shell.openSettings(undefined, 'system-permissions');
+              mainWindow?.focus();
+            }}
+            currentSession={() => (isLocal() ? selected() : null)}
+            openMainSession={async (id) => {
+              if (!(await closeLauncher())) return false;
+              return showSession(id);
+            }}
+            openMainStageUri={async (uri) => {
+              if (!(await closeLauncher())) return false;
+              return openMainStageUri(uri, { scope: 'local' });
+            }}
+            prepareUsage={ensureLegacyNotesMigrated}
+            vacate={vacate}
+            open={openLauncherComposer}
+            opened={launcherOpened}
+            conversing={() => assistant() !== null}
+            conversation={() => assistant()!.render()}
+            close={closeLauncher}
+            closed={launcherClosed}
+            registerTrayLauncher={(controls) => {
+              trayLauncherControls = controls;
+              return () => {
+                if (trayLauncherControls === controls) trayLauncherControls = null;
+              };
+            }}
+          />
+        </If>
+        <MainPage visible={() => !settingsOpened()}>
+          <Workbench
+            sidebarHover={sidebarHover}
+            expanded={sidebarExpanded}
+            drawerOpen={menuOpen}
+            sidebarWidth={sidebarWidth}
+            setSidebarWidth={sidebarWidth.set}
+            visible={() => !settingsOpened()}
+            closeDrawer={() => setSidebarExpanded(false)}
+            closeSide={(index) => {
+              if (activeRooms()) activeRooms()!.closeSide();
+              else void openSide(sides()[index]!, null);
+            }}
+            previewShown={() =>
+              activeRooms()?.previewShown() ?? (shell.visible() && previewShown())
+            }
+            previewFullscreen={() =>
+              activeRooms()?.previewFullscreen() ?? (shell.visible() && previewFullscreen())
+            }
+            togglePreviewFullscreen={() => {
+              if (activeRooms()) return activeRooms()!.togglePreviewFullscreen();
+              if (panel.current() && panel.current() !== 'stage') return;
+              const current = preview();
+              if (current?.setFullscreen) current.setFullscreen(!(current.fullscreen?.() ?? false));
+            }}
+            floatingComposer={() =>
+              shell.visible() ? (session()?.floatingComposer?.() as JSX.Element | null) : null
+            }
+            previewDialog={() =>
+              activeRooms()?.previewDialog() ?? (shell.visible() && previewDialog())
+            }
+            closePreview={() => (activeRooms() ? activeRooms()!.closePreview() : closePreview())}
+            compactPreview={() => !activeRooms() && work.enabled() && work.isBakaSelected()}
+            sides={() =>
+              workspaceSurface() === 'rooms' ? (roomWorkspace()?.sides() ?? []) : sides()
+            }
+            preferredSide={() => activeRooms()?.preferredSide() ?? preferredSide()}
+            card={() => (shell.visible() ? sideCard() : null)}
+            navigation={(peek) => (
+              <View style={{ flex: 1, minHeight: 0 }}>
+                <If
+                  when={platform.os === 'web'}
+                  else={
+                    <LoadingReveal
+                      loading={!runtime.ready() || landing()}
+                      fallback={<SidebarListSkeleton delay={0} />}
+                    >
+                      {runtime.renderView(
                         configuration.navigation,
                         conversationNavigationView,
                         {
-                          shell: webSidebarShell,
+                          shell: localSidebarShell,
                           fleet,
                           get pinSidebar() {
                             return peek() && canDockSidebar() ? shell.showSidebar : undefined;
                           },
                         },
-                        { loading: () => renderWebFallbackSidebar() },
-                      )
-                    }
-                  </Each>
-                </If>
-              </If>
-            </View>
-          )}
-          preview={(docked) => (
-            <If
-              when={activeRooms()}
-              else={
-                <Each of={previewOwner() ? [previewOwner()!] : []} key={(owner) => owner.key}>
-                  {(owner) => {
-                    return owner().runtime.renderView(
-                      configuration.preview,
-                      conversationPreviewView,
-                      {
-                        shell: previewShell(owner().rootId),
-                        surface: 'pane' as const,
-                        get docked() {
-                          return docked();
-                        },
-                        attach() {},
-                      },
-                    );
-                  }}
-                </Each>
-              }
-            >
-              {activeRooms()!.preview(docked)}
-            </If>
-          )}
-        >
-          <MainPage visible={shell.visible}>
-            <If when={currentReconnectingLive()}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  backgroundColor: useResolvedTheme().colors.raised,
-                  borderBottomWidth: 1,
-                  borderBottomColor: useResolvedTheme().colors.lineSoft,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: FONT_SIZES.small,
-                    color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'panel', {
-                      backdrop: useResolvedTheme().colors.raised,
-                    }).warning,
-                  }}
-                >
-                  {tr('Reconnecting…')}
-                </Text>
-              </View>
-            </If>
-            <If
-              when={activatingWsl() !== null}
-              else={
-                <If
-                  when={!isLocal() && !currentRoot()?.connected && !currentReconnectingLive()}
-                  else={
-                    <If
-                      when={showEmptyRoot()}
-                      else={
-                        <If
-                          when={activeViewOwner() !== null && !landing()}
-                          else={
-                            selected() !== null ||
-                            isLocal() ||
-                            automationsForCurrentRoot() ||
-                            draftForCurrentRoot()
-                              ? withFallbackHeader(<ConversationSkeleton />)
-                              : emptyRootView()
-                          }
-                        >
-                          <Each
-                            of={activeViewOwner() ? [activeViewOwner()!] : []}
-                            key={(owner) => owner.key}
-                          >
-                            {(owner) => {
-                              const isLocalOwner = owner().key === 'local' && platform.os !== 'web';
-                              let attached: ConversationSessionHandle | null = null;
-                              cleanup(() => {
-                                if (attached && session() === attached) session.set(null);
-                              });
-                              return (
-                                <BakaNavigationProvider value={bakaNavigation}>
-                                  <View
-                                    style={{
-                                      flex: 1,
-                                      minHeight: 0,
-                                    }}
-                                  >
-                                    {owner().runtime.renderView(
-                                      configuration.session,
-                                      conversationSessionView,
-                                      {
-                                        shell: isLocalOwner ? localNavShell : shell,
-                                        attach(handle) {
-                                          attached = handle;
-                                          session.set(handle);
-                                        },
-                                      },
-                                      {
-                                        loading: () => withFallbackHeader(<ConversationSkeleton />),
-                                      },
-                                    )}
-                                  </View>
-                                </BakaNavigationProvider>
-                              );
-                            }}
-                          </Each>
-                        </If>
-                      }
-                    >
-                      {emptyRootView()}
-                    </If>
+                        { loading: () => <SidebarListSkeleton /> },
+                      )}
+                    </LoadingReveal>
                   }
                 >
-                  <If
-                    when={currentOfflineWslDistro() !== null}
-                    else={withFallbackHeader(
-                      <MirrorBrowser
-                        root={currentRoot()}
-                        selection={scopedSelection}
-                        open={openScoped}
-                        local={() => void showLocal()}
-                      />,
-                      currentRoot()?.name,
-                    )}
-                  >
-                    <WslActivationPanel
-                      distro={currentOfflineWslDistro()!}
-                      environment={() =>
-                        wslEnvs().find((e) => e.distro === currentOfflineWslDistro())
+                  <If when={activeViewOwner() !== null} else={renderWebFallbackSidebar()}>
+                    <Each
+                      of={activeViewOwner() ? [activeViewOwner()!] : []}
+                      key={(owner) => owner.key}
+                    >
+                      {(owner) =>
+                        owner().runtime.renderView(
+                          configuration.navigation,
+                          conversationNavigationView,
+                          {
+                            shell: webSidebarShell,
+                            fleet,
+                            get pinSidebar() {
+                              return peek() && canDockSidebar() ? shell.showSidebar : undefined;
+                            },
+                          },
+                          { loading: () => renderWebFallbackSidebar() },
+                        )
                       }
-                      error={() =>
-                        currentRoot()?.lastError ??
-                        wslEnvs().find((e) => e.distro === currentOfflineWslDistro())?.lastError ??
-                        tr('Offline')
-                      }
-                      retry={() => {
-                        const distro = currentOfflineWslDistro();
-                        if (distro) void selectWslEnvironment(distro);
-                      }}
-                      backToWindows={selectWindowsEnvironment}
-                    />
+                    </Each>
                   </If>
                 </If>
-              }
-            >
-              <WslActivationPanel
-                distro={activatingWsl()!.distro}
-                environment={() => wslEnvs().find((e) => e.distro === activatingWsl()?.distro)}
-                error={wslError}
-                retry={() => {
-                  const pending = activatingWsl();
-                  if (pending) {
-                    void selectWslEnvironment(pending.distro, {
-                      overrideRoot: pending.overrideRoot,
-                    });
-                  }
-                }}
-                backToWindows={selectWindowsEnvironment}
-              />
-            </If>
-          </MainPage>
-          <MainPage visible={() => !settingsOpened() && workspaceSurface() === 'rooms'}>
-            <If when={currentReconnectingLive()}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  backgroundColor: useResolvedTheme().colors.raised,
-                  borderBottomWidth: 1,
-                  borderBottomColor: useResolvedTheme().colors.lineSoft,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: FONT_SIZES.small,
-                    color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'panel', {
-                      backdrop: useResolvedTheme().colors.raised,
-                    }).warning,
-                  }}
-                >
-                  {tr('Reconnecting…')}
-                </Text>
               </View>
-            </If>
-            <If
-              when={!isLocal() && !currentRoot()?.connected && !currentReconnectingLive()}
-              else={
-                <If when={activeViewOwner() !== null} else={<ConversationSkeleton />}>
-                  <Each
-                    of={activeViewOwner() ? [activeViewOwner()!] : []}
-                    key={(owner) => owner.key}
-                  >
-                    {(entry) => {
-                      const owner = entry().runtime;
-                      const root = entry().rootId;
-                      let attached: RoomWorkspaceHandle<JSX.Element> | null = null;
-                      cleanup(() => {
-                        if (attached && roomWorkspace() === attached) roomWorkspace.set(null);
-                      });
-                      const current = () => {
-                        const route = selection();
-                        return route.kind === 'room' && route.rootId === root ? route : null;
-                      };
-                      return owner.renderView(
-                        configuration.rooms,
-                        roomWorkspaceView,
+            )}
+            preview={(docked) => (
+              <If
+                when={activeRooms()}
+                else={
+                  <Each of={previewOwner() ? [previewOwner()!] : []} key={(owner) => owner.key}>
+                    {(owner) => {
+                      return owner().runtime.renderView(
+                        configuration.preview,
+                        conversationPreviewView,
                         {
-                          directory: roomDirectory,
-                          sessionId: () => (current() ? current()!.sessionId : lastRoomId(root)),
-                          selectRoom: (id) => {
-                            const route = current();
-                            if (!alive || !route || viewRuntime() !== owner) return false;
-                            setSelection({ ...route, sessionId: id });
-                            return true;
+                          shell: previewShell(owner().rootId),
+                          surface: 'pane' as const,
+                          get docked() {
+                            return docked();
                           },
-                          agentSessionId: () => lastAgent()?.sessionId ?? null,
-                          active: () => workspaceSurface() === 'rooms',
-                          visible: () => !settingsOpened() && workspaceSurface() === 'rooms',
-                          blocked,
-                          sidebarExpanded: terminal ? sidebarExpanded : sidebarShown,
-                          sidebarHover: sidebarHover?.hover,
-                          setSidebarExpanded,
-                          sidebarWidth,
-
-                          openSession: (id) => void openSession(id),
-                          openSettings: (model, page) => shell.openSettings(model, page),
-                          openRoom: (id) => void openSessionOn(root, id, { kind: 'room' }),
-                          besideRoomIds: () =>
-                            sides()
-                              .filter(
-                                (pane) => pane.ref.rootId === root && pane.ref.kind === 'room',
-                              )
-                              .map((pane) => pane.ref.sessionId),
-                          get openRoomBeside() {
-                            if (blocked()) return undefined;
-                            if (workspaceSurface() === 'rooms') return activeRooms()?.openBeside;
-                            return shell.visible() && sideRoom() > 0
-                              ? (sessionId: string) =>
-                                  openBeside({ rootId: root, sessionId, kind: 'room' })
-                              : undefined;
-                          },
-                          flushSessionDraft,
-                          sessionRemoved,
-                          sessionChanged,
-                          attach(handle) {
-                            attached = handle as RoomWorkspaceHandle<JSX.Element>;
-                            roomWorkspace.set(attached);
-                          },
+                          attach() {},
                         },
-                        { loading: () => <ConversationSkeleton /> },
                       );
                     }}
                   </Each>
-                </If>
-              }
-            >
-              <MirrorBrowser
-                root={currentRoot()}
-                selection={scopedSelection}
-                open={openScoped}
-                local={() => void showLocal()}
-              />
-            </If>
-          </MainPage>
-        </Workbench>
-      </MainPage>
-      <If when={settingsMounted()}>
-        <MainPage visible={settingsOpened}>
-          <If
-            when={settingsOwner() !== null}
-            else={
-              <View
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  backgroundColor: useResolvedTheme().terminal
-                    ? useResolvedTheme().colors.background
-                    : useResolvedTheme().surfaces.canvas.background,
-                }}
+                }
               >
+                {activeRooms()!.preview(docked)}
+              </If>
+            )}
+          >
+            <MainPage visible={shell.visible}>
+              <If when={currentReconnectingLive()}>
                 <View
                   style={{
                     flexDirection: 'row',
                     alignItems: 'center',
-                    paddingHorizontal: platform.idiom === 'terminal' ? 8 : 16,
-                    paddingTop:
-                      platform.idiom === 'terminal'
-                        ? 0
-                        : topChromeBar
-                          ? 0
-                          : inlineTitleBar
-                            ? TITLE_BAR_HEIGHT
-                            : panelTopInset(),
+                    justifyContent: 'center',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    backgroundColor: useResolvedTheme().colors.raised,
+                    borderBottomWidth: 1,
+                    borderBottomColor: useResolvedTheme().colors.lineSoft,
                   }}
                 >
-                  <Button
-                    emphasis="subtle"
-                    surface="canvas"
-                    accessibilityLabel={tr('Back to app')}
-                    onPress={closeSettings}
+                  <Text
                     style={{
-                      ...resolveControlStyle(useResolvedTheme()),
-                      ...(useResolvedTheme().terminal
-                        ? {
-                            minHeight: 16,
-                            paddingHorizontal: 8,
-                            paddingVertical: 0,
-                            borderRadius: 0,
-                          }
-                        : {
-                            minHeight: sidebarRowHeight(),
-                            height: sidebarRowHeight(),
-                            paddingHorizontal: 8,
-                            paddingVertical: 0,
-                            borderRadius: resolveThemeNominalRadius(
-                              useResolvedTheme(),
-                              CONTROL_RADIUS,
-                            ),
-                          }),
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'flex-start',
-                      gap: 8,
+                      fontSize: FONT_SIZES.small,
+                      color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'panel', {
+                        backdrop: useResolvedTheme().colors.raised,
+                      }).warning,
                     }}
                   >
-                    <Icon
-                      name="back"
-                      size={sidebarIconSize()}
-                      color={
-                        resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').secondary
-                      }
-                    />
-                    <Text
-                      style={{
-                        ...resolveSidebarLabelStyle(useResolvedTheme()),
-                        color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
-                          .secondary,
-                      }}
-                    >
-                      {tr('Back to app')}
-                    </Text>
-                  </Button>
-                  {settingsComputer()}
+                    {tr('Reconnecting…')}
+                  </Text>
                 </View>
-                <If
-                  when={
-                    settingsPendingError() == null &&
-                    (settingsActivatingWsl() !== null ||
-                      (platform.os !== 'web' && activeSettingsRootId() === localRootId) ||
-                      Boolean(activeSettingsRoot()?.connected))
-                  }
-                  else={
-                    <View
+              </If>
+              <If
+                when={activatingWsl() !== null}
+                else={
+                  <If
+                    when={!isLocal() && !currentRoot()?.connected && !currentReconnectingLive()}
+                    else={
+                      <If
+                        when={showEmptyRoot()}
+                        else={
+                          <If
+                            when={activeViewOwner() !== null && !landing()}
+                            else={
+                              selected() !== null ||
+                              isLocal() ||
+                              automationsForCurrentRoot() ||
+                              draftForCurrentRoot()
+                                ? withFallbackHeader(<ConversationSkeleton />)
+                                : emptyRootView()
+                            }
+                          >
+                            <Each
+                              of={activeViewOwner() ? [activeViewOwner()!] : []}
+                              key={(owner) => owner.key}
+                            >
+                              {(owner) => {
+                                const isLocalOwner =
+                                  owner().key === 'local' && platform.os !== 'web';
+                                let attached: ConversationSessionHandle | null = null;
+                                cleanup(() => {
+                                  if (attached && session() === attached) session.set(null);
+                                });
+                                return (
+                                  <BakaNavigationProvider value={bakaNavigation}>
+                                    <View
+                                      style={{
+                                        flex: 1,
+                                        minHeight: 0,
+                                      }}
+                                    >
+                                      {owner().runtime.renderView(
+                                        configuration.session,
+                                        conversationSessionView,
+                                        {
+                                          shell: isLocalOwner ? localNavShell : shell,
+                                          attach(handle) {
+                                            attached = handle;
+                                            session.set(handle);
+                                          },
+                                        },
+                                        {
+                                          loading: () =>
+                                            withFallbackHeader(<ConversationSkeleton />),
+                                        },
+                                      )}
+                                    </View>
+                                  </BakaNavigationProvider>
+                                );
+                              }}
+                            </Each>
+                          </If>
+                        }
+                      >
+                        {emptyRootView()}
+                      </If>
+                    }
+                  >
+                    <If
+                      when={currentOfflineWslDistro() !== null}
+                      else={withFallbackHeader(
+                        <MirrorBrowser
+                          root={currentRoot()}
+                          selection={scopedSelection}
+                          open={openScoped}
+                          local={() => void showLocal()}
+                        />,
+                        currentRoot()?.name,
+                      )}
+                    >
+                      <WslActivationPanel
+                        distro={currentOfflineWslDistro()!}
+                        environment={() =>
+                          wslEnvs().find((e) => e.distro === currentOfflineWslDistro())
+                        }
+                        error={() =>
+                          currentRoot()?.lastError ??
+                          wslEnvs().find((e) => e.distro === currentOfflineWslDistro())
+                            ?.lastError ??
+                          tr('Offline')
+                        }
+                        retry={() => {
+                          const distro = currentOfflineWslDistro();
+                          if (distro) void selectWslEnvironment(distro);
+                        }}
+                        backToWindows={selectWindowsEnvironment}
+                      />
+                    </If>
+                  </If>
+                }
+              >
+                <WslActivationPanel
+                  distro={activatingWsl()!.distro}
+                  environment={() => wslEnvs().find((e) => e.distro === activatingWsl()?.distro)}
+                  error={wslError}
+                  retry={() => {
+                    const pending = activatingWsl();
+                    if (pending) {
+                      void selectWslEnvironment(pending.distro, {
+                        overrideRoot: pending.overrideRoot,
+                      });
+                    }
+                  }}
+                  backToWindows={selectWindowsEnvironment}
+                />
+              </If>
+            </MainPage>
+            <MainPage visible={() => !settingsOpened() && workspaceSurface() === 'rooms'}>
+              <If when={currentReconnectingLive()}>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                    backgroundColor: useResolvedTheme().colors.raised,
+                    borderBottomWidth: 1,
+                    borderBottomColor: useResolvedTheme().colors.lineSoft,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: FONT_SIZES.small,
+                      color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'panel', {
+                        backdrop: useResolvedTheme().colors.raised,
+                      }).warning,
+                    }}
+                  >
+                    {tr('Reconnecting…')}
+                  </Text>
+                </View>
+              </If>
+              <If
+                when={!isLocal() && !currentRoot()?.connected && !currentReconnectingLive()}
+                else={
+                  <If when={activeViewOwner() !== null} else={<ConversationSkeleton />}>
+                    <Each
+                      of={activeViewOwner() ? [activeViewOwner()!] : []}
+                      key={(owner) => owner.key}
+                    >
+                      {(entry) => {
+                        const owner = entry().runtime;
+                        const root = entry().rootId;
+                        let attached: RoomWorkspaceHandle<JSX.Element> | null = null;
+                        cleanup(() => {
+                          if (attached && roomWorkspace() === attached) roomWorkspace.set(null);
+                        });
+                        const current = () => {
+                          const route = selection();
+                          return route.kind === 'room' && route.rootId === root ? route : null;
+                        };
+                        return owner.renderView(
+                          configuration.rooms,
+                          roomWorkspaceView,
+                          {
+                            directory: roomDirectory,
+                            sessionId: () => (current() ? current()!.sessionId : lastRoomId(root)),
+                            selectRoom: (id) => {
+                              const route = current();
+                              if (!alive || !route || viewRuntime() !== owner) return false;
+                              setSelection({ ...route, sessionId: id });
+                              return true;
+                            },
+                            agentSessionId: () => lastAgent()?.sessionId ?? null,
+                            active: () => workspaceSurface() === 'rooms',
+                            visible: () => !settingsOpened() && workspaceSurface() === 'rooms',
+                            blocked,
+                            sidebarExpanded: terminal ? sidebarExpanded : sidebarShown,
+                            sidebarHover: sidebarHover?.hover,
+                            setSidebarExpanded,
+                            sidebarWidth,
+
+                            openSession: (id) => void openSession(id),
+                            openSettings: (model, page) => shell.openSettings(model, page),
+                            openRoom: (id) => void openSessionOn(root, id, { kind: 'room' }),
+                            besideRoomIds: () =>
+                              sides()
+                                .filter(
+                                  (pane) => pane.ref.rootId === root && pane.ref.kind === 'room',
+                                )
+                                .map((pane) => pane.ref.sessionId),
+                            get openRoomBeside() {
+                              if (blocked()) return undefined;
+                              if (workspaceSurface() === 'rooms') return activeRooms()?.openBeside;
+                              return shell.visible() && sideRoom() > 0
+                                ? (sessionId: string) =>
+                                    openBeside({ rootId: root, sessionId, kind: 'room' })
+                                : undefined;
+                            },
+                            flushSessionDraft,
+                            sessionRemoved,
+                            sessionChanged,
+                            attach(handle) {
+                              attached = handle as RoomWorkspaceHandle<JSX.Element>;
+                              roomWorkspace.set(attached);
+                            },
+                          },
+                          { loading: () => <ConversationSkeleton /> },
+                        );
+                      }}
+                    </Each>
+                  </If>
+                }
+              >
+                <MirrorBrowser
+                  root={currentRoot()}
+                  selection={scopedSelection}
+                  open={openScoped}
+                  local={() => void showLocal()}
+                />
+              </If>
+            </MainPage>
+          </Workbench>
+        </MainPage>
+        <If when={settingsMounted()}>
+          <MainPage visible={settingsOpened}>
+            <If
+              when={settingsOwner() !== null}
+              else={
+                <View
+                  style={{
+                    flex: 1,
+                    minHeight: 0,
+                    backgroundColor: useResolvedTheme().terminal
+                      ? useResolvedTheme().colors.background
+                      : useResolvedTheme().surfaces.canvas.background,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingHorizontal: platform.idiom === 'terminal' ? 8 : 16,
+                      paddingTop:
+                        platform.idiom === 'terminal'
+                          ? 0
+                          : topChromeBar
+                            ? 0
+                            : inlineTitleBar
+                              ? TITLE_BAR_HEIGHT
+                              : panelTopInset(),
+                    }}
+                  >
+                    <Button
+                      emphasis="subtle"
+                      surface="canvas"
+                      accessibilityLabel={tr('Back to app')}
+                      onPress={closeSettings}
                       style={{
-                        flex: 1,
+                        ...resolveControlStyle(useResolvedTheme()),
+                        ...(useResolvedTheme().terminal
+                          ? {
+                              minHeight: 16,
+                              paddingHorizontal: 8,
+                              paddingVertical: 0,
+                              borderRadius: 0,
+                            }
+                          : {
+                              minHeight: sidebarRowHeight(),
+                              height: sidebarRowHeight(),
+                              paddingHorizontal: 8,
+                              paddingVertical: 0,
+                              borderRadius: resolveThemeNominalRadius(
+                                useResolvedTheme(),
+                                CONTROL_RADIUS,
+                              ),
+                            }),
+                        flexDirection: 'row',
                         alignItems: 'center',
-                        justifyContent: 'center',
+                        justifyContent: 'flex-start',
                         gap: 8,
-                        padding: 24,
                       }}
                     >
+                      <Icon
+                        name="back"
+                        size={sidebarIconSize()}
+                        color={
+                          resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
+                            .secondary
+                        }
+                      />
                       <Text
                         style={{
-                          fontSize: FONT_SIZES.body,
-                          fontWeight: FONT_WEIGHTS.medium,
+                          ...resolveSidebarLabelStyle(useResolvedTheme()),
                           color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
-                            .text,
+                            .secondary,
                         }}
                       >
-                        {(() => {
-                          const target = activeSettingsRoot();
-                          return target
-                            ? target.kind === 'local'
-                              ? tr('This computer')
-                              : target.name
-                            : tr('Settings');
-                        })()}
+                        {tr('Back to app')}
                       </Text>
-                      <Text
+                    </Button>
+                    {settingsComputer()}
+                  </View>
+                  <If
+                    when={
+                      settingsPendingError() == null &&
+                      (settingsActivatingWsl() !== null ||
+                        (platform.os !== 'web' && activeSettingsRootId() === localRootId) ||
+                        Boolean(activeSettingsRoot()?.connected))
+                    }
+                    else={
+                      <View
                         style={{
-                          ...resolveMenuDetailTextStyle(useResolvedTheme()),
-                          color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
-                            .muted,
+                          flex: 1,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: 24,
                         }}
                       >
-                        {(() => {
-                          const err = settingsPendingError();
-                          if (err != null) {
-                            return renderText(errorText(err, 'Could not connect to the computer.'));
-                          }
-                          const target = activeSettingsRoot();
-                          return target?.state === 'reconnecting'
-                            ? tr('Reconnecting…')
-                            : target?.connecting
-                              ? tr('Connecting…')
-                              : tr('Offline');
-                        })()}
-                      </Text>
-                      <If when={settingsPendingError() != null}>
-                        <Button
-                          emphasis="subtle"
-                          surface="canvas"
-                          accessibilityLabel={tr('Retry')}
-                          onPress={() => settingsPendingRuntime()?.retryUpdates()}
-                          style={resolveControlStyle(useResolvedTheme())}
-                          focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
+                        <Text
+                          style={{
+                            fontSize: FONT_SIZES.body,
+                            fontWeight: FONT_WEIGHTS.medium,
+                            color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
+                              .text,
+                          }}
                         >
-                          <Text
-                            style={{
-                              ...bodyTextStyle(),
-                              color: resolveInteractiveSurfaceTextColors(
-                                useResolvedTheme(),
-                                'canvas',
-                              ).accent,
-                            }}
-                          >
-                            {tr('Retry')}
-                          </Text>
-                        </Button>
-                      </If>
-                    </View>
-                  }
-                >
-                  <SettingsSkeleton />
-                </If>
-              </View>
-            }
-          >
-            <Each of={settingsOwner() ? [settingsOwner()!] : []} key={(item) => item.key}>
-              {(item) => {
-                const ownerRuntime = item().runtime;
-                const ownerScope = isLocalRoot(item().rootId)
-                  ? 'local'
-                  : item().rootId === rootId()
-                    ? 'current'
-                    : 'other';
-                return ownerRuntime.renderView(
-                  configuration.settings,
-                  settingsViewContract,
-                  {
-                    opened: settingsOpened,
-                    navigation: settingsNavigation,
-                    close: closeSettings,
-                    sidebarWidth,
-                    computerSwitcher: settingsComputer,
-                    isLocalTarget: () => ownerScope === 'local',
-                    attach: (handle) => {
-                      settingsHandle.set(handle);
-                      return () => {
-                        if (settingsHandle() === handle) settingsHandle.set(null);
-                      };
-                    },
-                    openSession: (sessionId: string) => {
-                      if (!sessionId.trim() || !alive || blocked()) return Promise.resolve(false);
-                      const targetRoot = activeSettingsRootId() ?? localRootId;
-                      if (!targetRoot) return Promise.resolve(false);
-                      void rootCatalog.refresh();
-                      return openSessionOn(targetRoot, sessionId, { kind: 'agent' });
-                    },
-                    ...(ownerScope === 'other'
-                      ? {}
-                      : {
-                          openStageUri: (uri: string) => {
-                            if (!uri.trim() || !alive || blocked()) return false;
-                            const match = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(uri.trim());
-                            if (!match || !ownerRuntime.stageForScheme(match[1].toLowerCase())) {
-                              return false;
+                          {(() => {
+                            const target = activeSettingsRoot();
+                            return target
+                              ? target.kind === 'local'
+                                ? tr('This computer')
+                                : target.name
+                              : tr('Settings');
+                          })()}
+                        </Text>
+                        <Text
+                          style={{
+                            ...resolveMenuDetailTextStyle(useResolvedTheme()),
+                            color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
+                              .muted,
+                          }}
+                        >
+                          {(() => {
+                            const err = settingsPendingError();
+                            if (err != null) {
+                              return renderText(
+                                errorText(err, 'Could not connect to the computer.'),
+                              );
                             }
-                            void openMainStageUri(uri, { scope: ownerScope });
-                            return true;
-                          },
-                        }),
-                    get model() {
-                      return settingsModel();
+                            const target = activeSettingsRoot();
+                            return target?.state === 'reconnecting'
+                              ? tr('Reconnecting…')
+                              : target?.connecting
+                                ? tr('Connecting…')
+                                : tr('Offline');
+                          })()}
+                        </Text>
+                        <If when={settingsPendingError() != null}>
+                          <Button
+                            emphasis="subtle"
+                            surface="canvas"
+                            accessibilityLabel={tr('Retry')}
+                            onPress={() => settingsPendingRuntime()?.retryUpdates()}
+                            style={resolveControlStyle(useResolvedTheme())}
+                            focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
+                          >
+                            <Text
+                              style={{
+                                ...bodyTextStyle(),
+                                color: resolveInteractiveSurfaceTextColors(
+                                  useResolvedTheme(),
+                                  'canvas',
+                                ).accent,
+                              }}
+                            >
+                              {tr('Retry')}
+                            </Text>
+                          </Button>
+                        </If>
+                      </View>
+                    }
+                  >
+                    <SettingsSkeleton />
+                  </If>
+                </View>
+              }
+            >
+              <Each of={settingsOwner() ? [settingsOwner()!] : []} key={(item) => item.key}>
+                {(item) => {
+                  const ownerRuntime = item().runtime;
+                  const ownerScope = isLocalRoot(item().rootId)
+                    ? 'local'
+                    : item().rootId === rootId()
+                      ? 'current'
+                      : 'other';
+                  return ownerRuntime.renderView(
+                    configuration.settings,
+                    settingsViewContract,
+                    {
+                      opened: settingsOpened,
+                      navigation: settingsNavigation,
+                      close: closeSettings,
+                      sidebarWidth,
+                      computerSwitcher: settingsComputer,
+                      isLocalTarget: () => ownerScope === 'local',
+                      attach: (handle) => {
+                        settingsHandle.set(handle);
+                        return () => {
+                          if (settingsHandle() === handle) settingsHandle.set(null);
+                        };
+                      },
+                      openSession: (sessionId: string) => {
+                        if (!sessionId.trim() || !alive || blocked()) return Promise.resolve(false);
+                        const targetRoot = activeSettingsRootId() ?? localRootId;
+                        if (!targetRoot) return Promise.resolve(false);
+                        void rootCatalog.refresh();
+                        return openSessionOn(targetRoot, sessionId, { kind: 'agent' });
+                      },
+                      ...(ownerScope === 'other'
+                        ? {}
+                        : {
+                            openStageUri: (uri: string) => {
+                              if (!uri.trim() || !alive || blocked()) return false;
+                              const match = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(uri.trim());
+                              if (!match || !ownerRuntime.stageForScheme(match[1].toLowerCase())) {
+                                return false;
+                              }
+                              void openMainStageUri(uri, { scope: ownerScope });
+                              return true;
+                            },
+                          }),
+                      get model() {
+                        return settingsModel();
+                      },
+                      get page() {
+                        return settingsPage();
+                      },
                     },
-                    get page() {
-                      return settingsPage();
-                    },
-                  },
-                  { loading: () => <SettingsSkeleton /> },
-                );
-              }}
-            </Each>
-          </If>
-        </MainPage>
-      </If>
-      <If
-        when={
-          platform.idiom === 'terminal' &&
-          runtime.updateError() !== null &&
-          !appUpdater.isInstalling()
-        }
-      >
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            paddingHorizontal: 16,
-            paddingVertical: 4,
-            backgroundColor: useResolvedTheme().surfaces.canvas.background,
-          }}
+                    { loading: () => <SettingsSkeleton /> },
+                  );
+                }}
+              </Each>
+            </If>
+          </MainPage>
+        </If>
+        <If
+          when={
+            platform.idiom === 'terminal' &&
+            runtime.updateError() !== null &&
+            !appUpdater.isInstalling()
+          }
         >
-          <Text
-            style={[
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              paddingHorizontal: 16,
+              paddingVertical: 4,
+              backgroundColor: useResolvedTheme().surfaces.canvas.background,
+            }}
+          >
+            <Text
+              style={[
+                {
+                  ...bodyTextStyle(),
+                  flex: 1,
+                  color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').warning,
+                },
+                { userSelect: 'text' },
+              ]}
+            >
+              {tr('Connection interrupted. Reconnect to continue; your draft is kept.')}
+              {connectionDetails() ? `\n${connectionDiagnostic()}` : ''}
+            </Text>
+            <Button
+              emphasis="subtle"
+              surface="canvas"
+              accessibilityLabel={tr('Details')}
+              onPress={() => connectionDetails.set(!connectionDetails())}
+              style={resolveControlStyle(useResolvedTheme())}
+              focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
+            >
+              <Text
+                style={{
+                  ...bodyTextStyle(),
+                  color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas')
+                    .secondary,
+                }}
+              >
+                {tr('Details')}
+              </Text>
+            </Button>
+            <Button
+              emphasis="subtle"
+              surface="canvas"
+              accessibilityLabel={tr('Retry')}
+              onPress={runtime.retryUpdates}
+              style={resolveControlStyle(useResolvedTheme())}
+              focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
+            >
+              <Text
+                style={{
+                  ...bodyTextStyle(),
+                  color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').accent,
+                }}
+              >
+                {tr('Retry')}
+              </Text>
+            </Button>
+          </View>
+        </If>
+
+        <Each of={roomWorkspace() ? [roomWorkspace()!] : []} key={(room) => room}>
+          {(room) => room().overlays?.() as JSX.Element | null}
+        </Each>
+        <Each of={overlayOwners()} key={(owner) => JSON.stringify([owner.key, owner.primary])}>
+          {(owner) => {
+            const { rootId: id, runtime } = owner();
+            return runtime.renderView(
+              configuration.preview,
+              conversationPreviewView,
               {
-                ...bodyTextStyle(),
-                flex: 1,
-                color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').warning,
+                shell: previewShell(id),
+                surface: 'overlays' as const,
+                docked: false,
+                attach: (handle) => attachPreview(id, handle),
               },
-              { userSelect: 'text' },
-            ]}
-          >
-            {tr('Connection interrupted. Reconnect to continue; your draft is kept.')}
-            {connectionDetails() ? `\n${connectionDiagnostic()}` : ''}
-          </Text>
-          <Button
-            emphasis="subtle"
-            surface="canvas"
-            accessibilityLabel={tr('Details')}
-            onPress={() => connectionDetails.set(!connectionDetails())}
-            style={resolveControlStyle(useResolvedTheme())}
-            focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
-          >
-            <Text
-              style={{
-                ...bodyTextStyle(),
-                color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').secondary,
-              }}
-            >
-              {tr('Details')}
-            </Text>
-          </Button>
-          <Button
-            emphasis="subtle"
-            surface="canvas"
-            accessibilityLabel={tr('Retry')}
-            onPress={runtime.retryUpdates}
-            style={resolveControlStyle(useResolvedTheme())}
-            focusVisibleStyle={resolveFocusRingStyle(useResolvedTheme())}
-          >
-            <Text
-              style={{
-                ...bodyTextStyle(),
-                color: resolveInteractiveSurfaceTextColors(useResolvedTheme(), 'canvas').accent,
-              }}
-            >
-              {tr('Retry')}
-            </Text>
-          </Button>
-        </View>
-      </If>
-
-      <Each of={roomWorkspace() ? [roomWorkspace()!] : []} key={(room) => room}>
-        {(room) => room().overlays?.() as JSX.Element | null}
-      </Each>
-      <Each of={overlayOwners()} key={(owner) => JSON.stringify([owner.key, owner.primary])}>
-        {(owner) => {
-          const { rootId: id, runtime } = owner();
-          return runtime.renderView(
-            configuration.preview,
-            conversationPreviewView,
-            {
-              shell: previewShell(id),
-              surface: 'overlays' as const,
-              docked: false,
-              attach: (handle) => attachPreview(id, handle),
-            },
-            { loading: false },
-          );
-        }}
-      </Each>
-      <Each of={mountedRoots()} key={(item) => JSON.stringify([item.rootId, item.admission])}>
-        {(item) => (
-          <ScopedUi
-            rootId={item().rootId}
-            attach={(id, active) => attachScopedUi(id, item().admission, active)}
-            report={reportRoots}
-          />
-        )}
-      </Each>
-      <If when={connection()}>
-        <ConnectComputer
-          sshAvailable={desktopAvailable && platform.idiom === 'desktop' && supportsSsh()}
-          close={() => connection.set(false)}
-          connect={async (input) => {
-            if (input.method === 'ssh') {
-              await connectSsh(input.input);
-              if (alive) checkConnections();
-              return;
-            }
-            const navigation = navigationGeneration;
-            const root = await connectRoot(input.input);
-            if (!alive) return;
-            rootsRead++;
-            void loadRootWrites(root, navigation, true);
-            roots.update((current) => [
-              ...current.filter(({ rootId }) => rootId !== root.rootId),
-              root,
-            ]);
-            chooseTarget(root.rootId);
-            checkConnections();
+              { loading: false },
+            );
           }}
-        />
-      </If>
-
-      <ModalDialog
-        open={serverSearch()}
-        size="form"
-        height={600}
-        dismissOnBackdrop
-        onCancel={() => serverSearch.set(false)}
-      >
-        <DialogHeader
-          title={tr('Search across computers')}
-          trailing={<DialogClose onPress={() => serverSearch.set(false)} />}
-        />
-        <MirrorBrowser
-          search
-          embedded
-          selection={() => null}
-          name={(id) => roots().find((root) => root.rootId === id)?.name ?? id}
-          open={(ref) => {
-            serverSearch.set(false);
-            void openScoped(ref);
-          }}
-        />
-      </ModalDialog>
-      <HostProvider value={appHost}>
-        <If when={shellSearch() !== null}>
-          <RecallSearch
-            fleet={fleet}
-            initialRootId={shellSearch()!}
-            origin={null}
-            open={(_, target) => openScoped(target.ref, target.anchor, target.homeRoomSessionId)}
-            close={() => shellSearch.set(null)}
+        </Each>
+        <Each of={mountedRoots()} key={(item) => JSON.stringify([item.rootId, item.admission])}>
+          {(item) => (
+            <ScopedUi
+              rootId={item().rootId}
+              attach={(id, active) => attachScopedUi(id, item().admission, active)}
+              report={reportRoots}
+            />
+          )}
+        </Each>
+        <If when={connection()}>
+          <ConnectComputer
+            sshAvailable={desktopAvailable && platform.idiom === 'desktop' && supportsSsh()}
+            close={() => connection.set(false)}
+            connect={async (input) => {
+              if (input.method === 'ssh') {
+                await connectSsh(input.input);
+                if (alive) checkConnections();
+                return;
+              }
+              const navigation = navigationGeneration;
+              const root = await connectRoot(input.input);
+              if (!alive) return;
+              rootsRead++;
+              void loadRootWrites(root, navigation, true);
+              roots.update((current) => [
+                ...current.filter(({ rootId }) => rootId !== root.rootId),
+                root,
+              ]);
+              chooseTarget(root.rootId);
+              checkConnections();
+            }}
           />
         </If>
-        <RoomJoin
-          roots={roots}
-          activeRootId={rootId}
-          localRootId={localRootId}
-          initialWorkspace={(targetRootId) => {
-            const current = checkout();
-            return current?.rootId === targetRootId ? current.path : undefined;
-          }}
-          resolveHost={resolveHost}
-          open={(targetRootId, id) => openSessionOn(targetRootId, id, { kind: 'room' })}
-        />
-      </HostProvider>
-      <Toaster />
-      <If
-        when={
-          desktopAvailable &&
-          (platform.os === 'macos' || platform.os === 'windows') &&
-          nativeShell.available()
-        }
-      >
+
+        <ModalDialog
+          open={serverSearch()}
+          size="form"
+          height={600}
+          dismissOnBackdrop
+          onCancel={() => serverSearch.set(false)}
+        >
+          <DialogHeader
+            title={tr('Search across computers')}
+            trailing={<DialogClose onPress={() => serverSearch.set(false)} />}
+          />
+          <MirrorBrowser
+            search
+            embedded
+            selection={() => null}
+            name={(id) => roots().find((root) => root.rootId === id)?.name ?? id}
+            open={(ref) => {
+              serverSearch.set(false);
+              void openScoped(ref);
+            }}
+          />
+        </ModalDialog>
         <HostProvider value={appHost}>
-          <BakaNavigationProvider value={bakaNavigation}>
-            <BakaCapsuleWindow
-              work={work}
-              visible={desktopCapsule.set}
-              tray={floatingCapsuleTray.set}
-              conversation={(input) =>
-                runtime.renderView(configuration.session, conversationSessionView, input)
-              }
+          <If when={shellSearch() !== null}>
+            <RecallSearch
+              fleet={fleet}
+              initialRootId={shellSearch()!}
+              origin={null}
+              open={(_, target) => openScoped(target.ref, target.anchor, target.homeRoomSessionId)}
+              close={() => shellSearch.set(null)}
             />
-          </BakaNavigationProvider>
+          </If>
+          <RoomJoin
+            roots={roots}
+            activeRootId={rootId}
+            localRootId={localRootId}
+            initialWorkspace={(targetRootId) => {
+              const current = checkout();
+              return current?.rootId === targetRootId ? current.path : undefined;
+            }}
+            resolveHost={resolveHost}
+            open={(targetRootId, id) => openSessionOn(targetRootId, id, { kind: 'room' })}
+          />
         </HostProvider>
-      </If>
-      <UpdateCountdownBanner />
-      <WhatsNewOverlay mobileDrawerOpen={whatsNewMobileDrawerOpen} />
-    </View>
+        <If when={platform.idiom !== 'terminal'}>
+          <GlobalLiveNookSources
+            host={() => appHost}
+            registry={liveNook}
+            enabled={() => !blocked()}
+          />
+          <LiveNookStage
+            registry={liveNook}
+            viewport={rootViewport}
+            visible={() => !settingsOpened()}
+          />
+        </If>
+        <Toaster />
+        <If
+          when={
+            desktopAvailable &&
+            (platform.os === 'macos' || platform.os === 'windows') &&
+            nativeShell.available()
+          }
+        >
+          <HostProvider value={appHost}>
+            <BakaNavigationProvider value={bakaNavigation}>
+              <BakaCapsuleWindow
+                work={work}
+                liveNook={liveNook}
+                visible={desktopCapsule.set}
+                tray={floatingCapsuleTray.set}
+                conversation={(input) =>
+                  runtime.renderView(configuration.session, conversationSessionView, input)
+                }
+              />
+            </BakaNavigationProvider>
+          </HostProvider>
+        </If>
+        <UpdateCountdownBanner />
+        <WhatsNewOverlay mobileDrawerOpen={whatsNewMobileDrawerOpen} />
+      </View>
+    </LiveNookProvider>
   );
 }
 

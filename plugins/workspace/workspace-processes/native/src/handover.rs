@@ -146,36 +146,43 @@ impl Processes {
             return Err(failed("ProcessHandover requires an active PTY process"));
         }
         let (reason, prompt_kind, set_explicit) = resolve_prompt(input.reason, &initial)?;
-        let token = if set_explicit {
-            handle.set_explicit_handover(reason.clone())
-        } else {
-            None
-        };
         let mut clear_guard = ClearHandoverOnDrop {
             handle: handle.clone(),
-            token,
+            token: None,
         };
         let execution = access.execution();
         let request_id =
             interaction_wait::human_handover_request_id(execution, &tool.operation_id, id);
+        let created_at = maka_agent_authority::now();
         let interaction = InteractionRecord {
             execution: execution.clone(),
             request_id: request_id.clone(),
-            created_at: maka_agent_authority::now(),
+            created_at,
             outcome: None,
             request: InteractionRequest::HumanHandover {
                 tool_use_id: tool.tool_use_id(),
                 process_ref: input.reference.clone(),
-                reason,
+                reason: reason.clone(),
                 prompt_kind,
             },
         };
         let mut saw_secret = initial.secret_input;
         let observed = async {
+            // Publish the Host interaction BEFORE exposing active_handover on the PTY stream
+            // so UI observers never race ahead of interaction availability.
             access
                 .establish(&interaction)
                 .await
                 .map_err(|error| format!("Human handover publication unavailable: {error}"))?;
+            // Anchor wall-clock deadline_at and monotonic timer_start together after establish
+            // so the advertised deadline and actual soft timeout share a single clock origin.
+            let timer_start = tokio::time::Instant::now();
+            let active_handover = maka_plugin_core::shell_run::ActiveHandover {
+                request_id: request_id.clone(),
+                deadline_at: maka_agent_authority::now().saturating_add(timeout_ms),
+            };
+            clear_guard.token =
+                handle.set_handover(set_explicit.then_some(reason), Some(active_handover));
             let observe_pty = async {
                 if let Some(Ok(latest)) = handle.latest() {
                     if !latest.state.active() || (saw_secret && !latest.secret_input) {
@@ -220,7 +227,7 @@ impl Processes {
                 }
             };
             let soft_timeout = async {
-                tokio::time::sleep(Duration::from_millis(timeout_ms)).await;
+                tokio::time::sleep_until(timer_start + Duration::from_millis(timeout_ms)).await;
                 access
                     .human_handover_timed_out(&interaction.request_id)
                     .await

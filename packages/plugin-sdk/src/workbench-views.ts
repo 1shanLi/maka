@@ -128,6 +128,38 @@ export interface ConversationShell {
   sessionChanged?(sessionId: string): Promise<void>;
   /** Unified multi-computer fleet controller shared with docked and overlay sidebars. */
   fleet?: unknown;
+  /** Workbench-global LiveNookStage bridge unifying Desktop, Browser, and PTY live windows. */
+  liveNook?: LiveNookBridge;
+}
+
+export interface LiveNookComputerRegistration {
+  id: string;
+  sessionId: string;
+  sessionTitle: () => string;
+  title: () => string;
+  kind: () => 'desktop' | 'browser';
+  live: () => boolean;
+  finished: () => boolean;
+  needsAttention: () => boolean;
+  hasError: () => boolean;
+  errorText: () => string | null;
+  mediaSize: () => { width: number; height: number } | null;
+  pinned: () => boolean;
+  following: () => boolean;
+  canCancel?: () => boolean;
+  takeOver(): void;
+  handBack(): void;
+  cancel?(): void;
+  retry(): void;
+  togglePin(): void;
+  follow(): void;
+  renderBody: () => unknown;
+}
+
+export interface LiveNookBridge {
+  registerComputer(input: LiveNookComputerRegistration): () => void;
+  sync(id: string): void;
+  focusSessionTerminal?(sessionId: string, processRef: string): boolean;
 }
 
 /** A side question that is not asked yet. Its conversation is created when it is. */

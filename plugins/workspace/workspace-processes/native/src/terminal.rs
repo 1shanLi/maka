@@ -258,6 +258,96 @@ impl Processes {
             .filter(|id| id.starts_with(&self.prefix))
             .ok_or_else(|| failed("Terminal resource not found in this provider"))
     }
+    async fn terminal_list_live(
+        &self,
+        input: List,
+        watch: bool,
+        context: &Context,
+    ) -> Result<Value, ToolError> {
+        let store = self.terminal_store(&input.session_id, context).await?;
+        self.terminal_session(&input.session_id, false, context)
+            .await?;
+        let mut commits = store.subscribe_commits().map_err(persistence)?;
+        let mut live_changes = self.resources.subscribe_live_changes();
+        let is_agent = context.native_context::<NativeCallContext>().is_some();
+        let visibility_filter = required_visibility_for_list(is_agent, input.human_only);
+        type LiveEntrySig = (
+            String,
+            u64,
+            Option<maka_plugin_core::shell_run::AwaitingInput>,
+            Option<maka_plugin_core::shell_run::ActiveHandover>,
+        );
+        let mut previous: Option<Vec<LiveEntrySig>> = None;
+        let mut emitted_seq: u64 = 0;
+        let mut last_value: Option<Value> = None;
+        loop {
+            let live: Vec<_> = self
+                .resources
+                .active_observations(&input.session_id, &self.prefix)
+                .into_iter()
+                .filter(|obs| {
+                    visibility_filter.is_none_or(|required| obs.record.visibility == required)
+                })
+                .collect();
+            let signature: Vec<LiveEntrySig> = live
+                .iter()
+                .map(|obs| {
+                    (
+                        obs.record.id.clone(),
+                        obs.record.revision,
+                        obs.awaiting_input.clone(),
+                        obs.active_handover.clone(),
+                    )
+                })
+                .collect();
+            if previous.as_ref() != Some(&signature) || !watch {
+                let resources = live
+                    .into_iter()
+                    .map(|obs| {
+                        maka_presentation::shell::local_metadata_with_live(
+                            (*obs.record).clone(),
+                            obs.awaiting_input.clone(),
+                            obs.active_handover.clone(),
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(persistence)?;
+                emitted_seq = emitted_seq.wrapping_add(1);
+                let total = resources.len() as u64;
+                let value = completed(Page {
+                    resources,
+                    revision: format!("live:{emitted_seq}"),
+                    total,
+                    next_offset: None,
+                })?;
+                if !watch {
+                    return Ok(value);
+                }
+                context.emit(value.clone()).await.map_err(failed)?;
+                last_value = Some(value);
+                previous = Some(signature);
+            }
+            loop {
+                tokio::select! { biased;
+                    _ = context.scope().cancellation.cancelled() => {
+                        return Ok(last_value.expect("live watch emitted initial page"));
+                    }
+                    _ = self.drain.cancelled() => {
+                        return Ok(last_value.expect("live watch emitted initial page"));
+                    }
+                    changed = live_changes.changed() => {
+                        changed.map_err(|_| failed("Terminal resource observation closed"))?;
+                        break;
+                    }
+                    commit = commits.changed() => {
+                        commit.map_err(|_| failed("Terminal resource observation closed"))?;
+                        self.terminal_session(&input.session_id, false, context)
+                            .await?;
+                    }
+                }
+            }
+        }
+    }
     async fn terminal_list(
         &self,
         input: List,
@@ -267,47 +357,120 @@ impl Processes {
         if input.offset > MAX_SEQUENCE {
             return Err(failed("Invalid terminal page offset"));
         }
+        if input.live_only == Some(true) {
+            return self.terminal_list_live(input, watch, context).await;
+        }
         let store = self.terminal_store(&input.session_id, context).await?;
-        let mut changes = store.subscribe_commits().map_err(persistence)?;
-        let mut previous = None;
+        // Subscribe before reading durable catalog or live runtime overlays.
+        let mut commits = store.subscribe_commits().map_err(persistence)?;
+        let mut shell_changes = store.subscribe_shell_changes().map_err(persistence)?;
+        let mut live_changes = self.resources.subscribe_live_changes();
+        let is_agent = context.native_context::<NativeCallContext>().is_some();
+        let visibility_filter = required_visibility_for_list(is_agent, input.human_only);
+        let mut cached_page: Option<maka_event_log::shell_runs::ShellResourcePage> = None;
+        let mut catalog_dirty = true;
+        type OverlayEntry = (
+            String,
+            Option<maka_plugin_core::shell_run::AwaitingInput>,
+            Option<maka_plugin_core::shell_run::ActiveHandover>,
+        );
+        type ListSignature = (String, Vec<OverlayEntry>);
+        let mut previous: Option<ListSignature> = None;
+        let mut last_value: Option<Value> = None;
         loop {
-            self.terminal_session(&input.session_id, false, context)
-                .await?;
-            let is_agent = context.native_context::<NativeCallContext>().is_some();
-            let visibility_filter = required_visibility_for_list(is_agent, input.human_only);
-            let page = store
-                .query_shell_catalog(
-                    &input.session_id,
-                    &self.prefix,
-                    input.offset,
-                    visibility_filter,
-                )
-                .await
-                .map_err(persistence)?;
-            let revision = page.revision.clone();
-            let value = completed(Page {
-                resources: page
+            if catalog_dirty || cached_page.is_none() {
+                self.terminal_session(&input.session_id, false, context)
+                    .await?;
+                cached_page = Some(
+                    store
+                        .query_shell_catalog(
+                            &input.session_id,
+                            &self.prefix,
+                            input.offset,
+                            visibility_filter,
+                        )
+                        .await
+                        .map_err(persistence)?,
+                );
+                catalog_dirty = false;
+            }
+            let page = cached_page.as_ref().expect("shell catalog page");
+            let mut overlays = Vec::with_capacity(page.resources.len());
+            for record in &page.resources {
+                let (awaiting, handover) = if record.state.active() {
+                    self.resources.live_overlay(&record.session_id, &record.id)
+                } else {
+                    (None, None)
+                };
+                overlays.push((record.id.clone(), awaiting, handover));
+            }
+            let signature = (page.revision.clone(), overlays);
+            if previous.as_ref() != Some(&signature) || !watch {
+                let resources = page
                     .resources
-                    .into_iter()
-                    .map(maka_presentation::shell::local_metadata)
+                    .iter()
+                    .zip(signature.1.iter())
+                    .map(|(record, (_, awaiting, handover))| {
+                        maka_presentation::shell::local_metadata_with_live(
+                            record.clone(),
+                            awaiting.clone(),
+                            handover.clone(),
+                        )
+                    })
                     .collect::<Result<Vec<_>, _>>()
-                    .map_err(persistence)?,
-                revision: page.revision,
-                total: page.total,
-                next_offset: page.next_offset,
-            })?;
-            if !watch {
-                return Ok(value);
-            }
-            if previous.as_ref() != Some(&revision) {
+                    .map_err(persistence)?;
+                let value = completed(Page {
+                    resources,
+                    revision: page.revision.clone(),
+                    total: page.total,
+                    next_offset: page.next_offset,
+                })?;
+                if !watch {
+                    return Ok(value);
+                }
                 context.emit(value.clone()).await.map_err(failed)?;
-                previous = Some(revision);
+                last_value = Some(value);
+                previous = Some(signature);
             }
-            tokio::select! { biased;
-                _ = context.scope().cancellation.cancelled() => return Ok(value),
-                _ = self.drain.cancelled() => return Ok(value),
-                change = changes.changed() => {
-                    change.map_err(|_| failed("Terminal resource observation closed"))?;
+            loop {
+                tokio::select! { biased;
+                    _ = context.scope().cancellation.cancelled() => {
+                        return Ok(last_value.expect("watchList emitted initial page"));
+                    }
+                    _ = self.drain.cancelled() => {
+                        return Ok(last_value.expect("watchList emitted initial page"));
+                    }
+                    change = shell_changes.recv() => {
+                        match change {
+                            Ok(change)
+                                if change.session_id == input.session_id
+                                    && change.id.starts_with(&self.prefix) =>
+                            {
+                                catalog_dirty = true;
+                                break;
+                            }
+                            Ok(_) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                                catalog_dirty = true;
+                                break;
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                                return Err(failed("Terminal resource observation closed"));
+                            }
+                        }
+                    }
+                    changed = live_changes.changed() => {
+                        changed.map_err(|_| failed("Terminal resource observation closed"))?;
+                        // Ephemeral awaiting_input / active_handover transitions never re-query SQLite;
+                        // unrelated sessions are skipped before cloning/projecting/serializing.
+                        break;
+                    }
+                    commit = commits.changed() => {
+                        commit.map_err(|_| failed("Terminal resource observation closed"))?;
+                        // Re-verify session existence/permissions on commit without scanning shell_runs.
+                        self.terminal_session(&input.session_id, false, context)
+                            .await?;
+                    }
                 }
             }
         }

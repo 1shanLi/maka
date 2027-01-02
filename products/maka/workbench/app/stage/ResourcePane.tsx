@@ -69,6 +69,9 @@ import { useBakaNavigation } from '../bakaNavigation';
 import { StageLaunchpad } from '../StageLaunchpad';
 import { Terminal } from '../Terminal';
 import { AgentTerminals, PersonalTerminals, TerminalCloseConfirmDialog } from '../Terminals';
+import { useOptionalHost } from '../host';
+import { connectAgentTerminalsToNook, createHostHandoverResponder } from '../nook/liveNookBridges';
+import { useLiveNookRegistry } from '../nook/liveNookRegistry';
 import {
   Button,
   FONT_SIZES,
@@ -182,6 +185,23 @@ export function ResourcePane(props: {
   const agent = () => resources.active() === 'agent-terminals';
   const personal = () => resources.active() === 'terminals';
   const terminal = resources.terminals.selected;
+  const liveNook = useLiveNookRegistry();
+  const paneHost = useOptionalHost();
+  const paneHandover = paneHost ? createHostHandoverResponder(paneHost) : null;
+  connectAgentTerminalsToNook(liveNook, {
+    terminals: resources.terminals,
+    skipExisting: true,
+    confirmHandover: (sid, ref, requestId) =>
+      paneHandover?.confirmHandover(sid, ref, requestId) ?? Promise.resolve(false),
+    cancelHandover: (sid, ref, requestId) =>
+      paneHandover?.cancelHandover(sid, ref, requestId) ?? Promise.resolve(false),
+    checkInteractionTimedOut: (sid, requestId) =>
+      paneHandover?.checkInteractionTimedOut(sid, requestId) ?? Promise.resolve(false),
+    openFull: (model) => {
+      resources.inventory({ sessionId: model.target.sessionId, kind: 'agent-terminals' });
+      resources.showTerminal(model.entry());
+    },
+  });
 
   const showTerminals = (kind: 'terminals' | 'agent-terminals') =>
     inputAction(resources.inventory, {

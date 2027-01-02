@@ -40,11 +40,29 @@ use std::sync::{
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+pub(super) struct PipeFeed<'a> {
+    pub updates: &'a watch::Sender<Update>,
+    pub live_changes: &'a watch::Sender<u64>,
+}
+
+impl PipeFeed<'_> {
+    fn publish(&self, record: &ShellRun) {
+        self.updates
+            .send_replace(Some(Ok(Arc::new(record.clone().into()))));
+    }
+
+    fn publish_live(&self, record: &ShellRun) {
+        self.publish(record);
+        self.live_changes
+            .send_modify(|seq| *seq = seq.wrapping_add(1));
+    }
+}
+
 pub(super) async fn run(
     log: SessionStore,
     mut record: ShellRun,
     mut process: ObservedProcess,
-    updates: &watch::Sender<Update>,
+    feed: PipeFeed<'_>,
     cancellation: &CancellationToken,
     cleanup_unconfirmed: &AtomicBool,
     stop: &Mutex<StopState>,
@@ -64,6 +82,8 @@ pub(super) async fn run(
             return Err(error.into());
         }
     };
+    // Publish initial live snapshot and notify live-only watchers immediately.
+    feed.publish_live(&record);
     // The prepared native future has not been polled before T1.
     let mut stdout = Decoder::default();
     let mut stderr = Decoder::default();
@@ -83,13 +103,13 @@ pub(super) async fn run(
                     observe(event, &mut record, &mut stdout, &mut stderr, &mut running);
                 }
                 if running {
-                    if let Err(error) = persist(&log, &mut record, Some(ShellState::Running), updates).await {
+                    if let Err(error) = persist(&log, &mut record, Some(ShellState::Running), &feed).await {
                         cleanup_unconfirmed.store(true, Ordering::Relaxed);
                         cancellation.cancel();
                         persistence_error = Some(error);
                     }
                 } else {
-                    updates.send_replace(Some(Ok(Arc::new(record.clone().into()))));
+                    feed.publish(&record);
                 }
             }
             result = &mut process.completion => break result,
@@ -141,11 +161,11 @@ pub(super) async fn run(
         Err(error) => failed(&error),
     };
     if running && record.state == ShellState::Starting {
-        persist(&log, &mut record, Some(ShellState::Running), updates)
+        persist(&log, &mut record, Some(ShellState::Running), &feed)
             .await
             .inspect_err(|_| cleanup_unconfirmed.store(true, Ordering::Relaxed))?;
     }
-    persist(&log, &mut record, Some(finished(outcome)?), updates)
+    persist(&log, &mut record, Some(finished(outcome)?), &feed)
         .await
         .inspect_err(|_| cleanup_unconfirmed.store(true, Ordering::Relaxed))
 }
@@ -194,7 +214,7 @@ async fn persist(
     log: &SessionStore,
     record: &mut ShellRun,
     state: Option<ShellState>,
-    updates: &watch::Sender<Update>,
+    feed: &PipeFeed<'_>,
 ) -> Result<()> {
     *record = log
         .patch_shell_run(
@@ -208,6 +228,6 @@ async fn persist(
             },
         )
         .await?;
-    updates.send_replace(Some(Ok(Arc::new(record.clone().into()))));
+    feed.publish_live(record);
     Ok(())
 }

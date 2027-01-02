@@ -4752,14 +4752,17 @@ export function createConversationUi(
   const computerVisible = computed(() => {
     const state = mainWindow?.state();
     const surface = shell();
+    const hostedGlobally = Boolean(surface?.liveNook);
     return (
       platform.desktop &&
       platform.idiom !== 'terminal' &&
-      state?.visible === true &&
-      !state.minimized &&
       !automationsOpen() &&
       !reloading() &&
-      (surface?.paneVisible?.() ?? surface?.visible() ?? false)
+      (hostedGlobally
+        ? state !== null && state !== undefined
+        : state?.visible === true &&
+          !state.minimized &&
+          (surface?.paneVisible?.() ?? surface?.visible() ?? false))
     );
   });
   const computer = createComputerStage({
@@ -5265,9 +5268,14 @@ export function createConversationUi(
                         requestId={entry().requestId}
                         control={control}
                         openBeside={shell()?.openBeside}
-                        openTerminal={(processRef) =>
-                          void previewTerminal(owner.sessionId, processRef, () => true)
-                        }
+                        openTerminal={(processRef) => {
+                          if (
+                            shell()?.liveNook?.focusSessionTerminal?.(owner.sessionId, processRef)
+                          ) {
+                            return;
+                          }
+                          void previewTerminal(owner.sessionId, processRef, () => true);
+                        }}
                         focusComposer={focusComposer}
                         confirming={() =>
                           connectionLost() ||
@@ -5409,7 +5417,71 @@ export function createConversationUi(
                   controller={computer}
                   source={computerSource}
                   visible={computerVisible}
-                  needsAttention={() => (handle()?.interactions().entries.length ?? 0) > 0}
+                  liveNook={shell()?.liveNook}
+                  sessionTitle={() => handle()?.title() ?? tr('computer.title')}
+                  needsAttention={() =>
+                    (handle()?.interactions().entries ?? []).some(
+                      (entry) => entry.kind !== 'human_handover',
+                    )
+                  }
+                  canCancel={() => false}
+                  onHandBack={() => {
+                    const owner = handle();
+                    if (!owner) return;
+                    const candidates = owner
+                      .interactions()
+                      .entries.filter((entry) => entry.kind === 'human_handover');
+                    if (candidates.length === 0) return;
+                    void (async () => {
+                      for (const entry of candidates) {
+                        const rec = await host.query('agent', 'interaction', {
+                          sessionId: owner.sessionId,
+                          requestId: entry.requestId,
+                        });
+                        // Never settle a PTY-scoped human_handover (processRef present) from a Computer stage.
+                        if (
+                          rec.request.kind === 'human_handover' &&
+                          rec.outcome === null &&
+                          (!rec.request.processRef || rec.request.processRef.trim().length === 0)
+                        ) {
+                          await control('respond', {
+                            sessionId: owner.sessionId,
+                            requestId: rec.requestId,
+                            answer: { kind: 'human_handover_confirm' },
+                          });
+                          break;
+                        }
+                      }
+                    })().catch(report);
+                  }}
+                  onCancel={() => {
+                    const owner = handle();
+                    if (!owner) return;
+                    const candidates = owner
+                      .interactions()
+                      .entries.filter((entry) => entry.kind === 'human_handover');
+                    if (candidates.length === 0) return;
+                    void (async () => {
+                      for (const entry of candidates) {
+                        const rec = await host.query('agent', 'interaction', {
+                          sessionId: owner.sessionId,
+                          requestId: entry.requestId,
+                        });
+                        if (
+                          rec.request.kind === 'human_handover' &&
+                          rec.outcome === null &&
+                          (!rec.request.processRef || rec.request.processRef.trim().length === 0)
+                        ) {
+                          await control('respond', {
+                            sessionId: owner.sessionId,
+                            requestId: rec.requestId,
+                            answer: { kind: 'human_handover_cancel' },
+                          });
+                          break;
+                        }
+                      }
+                    })().catch(report);
+                  }}
                   viewport={computerViewport()}
                   report={(reason) => console.warn('Computer Stage:', reason)}
                 />
