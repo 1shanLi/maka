@@ -14751,6 +14751,8 @@ export interface SettingsStorageOverviewOutput_SettingsStorageOverviewDetails {
   dbstatPending: boolean;
   configBytes: number;
   clientStateBytes: number;
+  serverMirrorBytes: number;
+  peripheralManagedBytes: number;
   updatesCacheBytes: number;
   updatesCacheFiles: number;
   hostLogsBytes: number;

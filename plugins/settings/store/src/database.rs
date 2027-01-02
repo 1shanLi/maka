@@ -29,7 +29,7 @@ use rusqlite::Connection;
 use std::fs::OpenOptions;
 use std::sync::Arc;
 
-static MIGRATIONS: &[Migration] = &[
+pub static MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
         description: "configuration",
@@ -147,6 +147,13 @@ static MIGRATIONS: &[Migration] = &[
         "Baka appearance",
         include_str!("../migrations/0021_baka_appearance.sql"),
     ),
+    Migration {
+        version: 22,
+        description: "compress public_catalog body with zstd",
+        sql: include_str!("../migrations/0022_compress_public_catalog.sql"),
+        configure: None,
+        data: Some(crate::public_catalog::migrate_v22_compress_public_catalog),
+    },
 ];
 
 pub(crate) fn unsigned(value: i64) -> Result<u64> {
@@ -212,12 +219,40 @@ pub(super) async fn open(owner: Arc<RootOwner>) -> Result<OwnedConnection> {
 }
 
 fn initialize(connection: &Connection) -> std::result::Result<(), StoreError> {
+    let pre_tables: i64 = connection.query_row(
+        "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+        rusqlite::params![],
+        |row| row.get(0),
+    )?;
+    if pre_tables == 0 {
+        let _ = connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;");
+    }
     // Native plugin owners may open this Root concurrently. Hold the actual
     // database writer transaction across schema inspection and migration.
     let tx =
         rusqlite::Transaction::new_unchecked(connection, rusqlite::TransactionBehavior::Immediate)?;
-    initialize_schema(&tx)?;
+    let upgraded_to_v22 = initialize_schema(&tx)?;
     tx.commit()?;
+    // Self-healing compaction on configuration-rust.sqlite: if a legacy DB still has
+    // auto_vacuum != INCREMENTAL (including if a prior VACUUM failed due to concurrent
+    // access), retry switching to INCREMENTAL + VACUUM; otherwise reclaim freelist on v22 upgrade.
+    let auto_vacuum: i64 =
+        connection.query_row("PRAGMA auto_vacuum", rusqlite::params![], |row| row.get(0))?;
+    if auto_vacuum != 2 {
+        if let Err(err) = connection.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM;") {
+            eprintln!("configuration-rust.sqlite auto_vacuum upgrade deferred: {err}");
+        }
+    } else if upgraded_to_v22 {
+        let freelist: i64 =
+            connection.query_row("PRAGMA freelist_count", rusqlite::params![], |row| {
+                row.get(0)
+            })?;
+        if freelist > 0
+            && let Err(err) = connection.execute_batch("PRAGMA incremental_vacuum;")
+        {
+            eprintln!("configuration-rust.sqlite incremental_vacuum deferred: {err}");
+        }
+    }
     // Bounded configuration transactions do not need to change the persistent
     // journal mode. Switching to WAL here would race another opening writer.
     connection.execute_batch("PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;")?;
@@ -225,7 +260,7 @@ fn initialize(connection: &Connection) -> std::result::Result<(), StoreError> {
     Ok(())
 }
 
-fn initialize_schema(connection: &Connection) -> std::result::Result<(), StoreError> {
+fn initialize_schema(connection: &Connection) -> std::result::Result<bool, StoreError> {
     let application_id: i64 = connection
         .prepare_cached("PRAGMA application_id")?
         .query_row(rusqlite::params![], |row| row.get(0))?;
@@ -246,6 +281,7 @@ fn initialize_schema(connection: &Connection) -> std::result::Result<(), StoreEr
     if (version == 0 && tables != i64::from(ledger)) || (version == 1 && !ledger) {
         return Err(StoreError::UnsupportedDatabase);
     }
+    let mut upgraded_to_v22 = false;
     if ledger {
         let applied: i64 = connection
             .prepare_cached("SELECT COUNT(*) FROM _sqlx_migrations")?
@@ -253,13 +289,21 @@ fn initialize_schema(connection: &Connection) -> std::result::Result<(), StoreEr
         if (version == 0) != (applied == 0) {
             return Err(StoreError::UnsupportedDatabase);
         }
+        if tables > 0 {
+            let has_v22: bool = connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM _sqlx_migrations WHERE version = 22)",
+                [],
+                |row| row.get(0),
+            )?;
+            upgraded_to_v22 = !has_v22;
+        }
     }
     // Stamp identity before creating the ledger so interrupted setup can retry.
     if application_id == 0 {
         connection.execute("PRAGMA application_id = 1296124739", rusqlite::params![])?;
     }
     migration::run(connection, MIGRATIONS)?;
-    Ok(())
+    Ok(upgraded_to_v22)
 }
 
 #[test]
@@ -372,4 +416,51 @@ fn v20_rename_bot_to_baka_migrates_outbox_and_policy() {
         .unwrap();
     assert_eq!(baka_expire.as_deref(), Some("24h"));
     assert_eq!(old_expire, None);
+}
+
+#[test]
+fn v22_compresses_public_catalog_in_place_and_enables_incremental_vacuum() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("configuration-rust.sqlite");
+    let raw_json = format!(
+        r#"{{"providers":{{"demo":{{"models":[{}]}}}},"note":"keep"}}"#,
+        vec![r#"{"id":"m","name":"Model"}"#; 500].join(",")
+    );
+    {
+        let db = Connection::open(&path).unwrap();
+        db.execute("PRAGMA application_id = 1296124739", [])
+            .unwrap();
+        migration::run(&db, &MIGRATIONS[..21]).unwrap();
+        db.execute(
+            "INSERT INTO public_catalog(source, body, etag, last_modified, checked_at)
+             VALUES ('models_dev', ?1, 'e1', 'lm1', 12345)",
+            [&raw_json],
+        )
+        .unwrap();
+        let av_before: i64 = db
+            .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(av_before, 0);
+    }
+    let db = Connection::open(&path).unwrap();
+    initialize(&db).unwrap();
+    let av_after: i64 = db
+        .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(av_after, 2);
+    let stored: Vec<u8> = db
+        .query_row(
+            "SELECT body FROM public_catalog WHERE source = 'models_dev'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(
+        stored.len() * 5 < raw_json.len(),
+        "expected zstd compression on public_catalog ({} vs {})",
+        stored.len(),
+        raw_json.len()
+    );
+    let decoded = zstd::stream::decode_all(stored.as_slice()).unwrap();
+    assert_eq!(String::from_utf8(decoded).unwrap(), raw_json);
 }

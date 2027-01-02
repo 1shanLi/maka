@@ -388,6 +388,64 @@ impl RootStore {
         let root_path = owner.canonical_path().to_owned();
         let bytes_before = runtime_db_total_bytes(&root_path).await?;
 
+        // Prune expired terminal operations/intents/shell runs first so their released
+        // outcome content_ids and durable candidate app-owned packs are reclaimed in this pass.
+        if let Ok(now_ms) = crate::applications::lifecycle::now_millis() {
+            let mut cursor = crate::applications::lifecycle::LifecyclePruneCursor::default();
+            for _ in 0..DEFAULT_COMPACT_BATCHES {
+                let report = self
+                    .log
+                    .connection
+                    .run(move |connection| {
+                        crate::applications::lifecycle::prune_expired_lifecycle_batch(
+                            connection, now_ms, 512, cursor,
+                        )
+                    })
+                    .await?;
+                cursor = report.next_cursor;
+                if !report.has_more {
+                    break;
+                }
+            }
+        }
+        // Drain durable application_pack_gc_candidates in bounded off-lock batches.
+        for _ in 0..DEFAULT_COMPACT_BATCHES {
+            let plan = self
+                .log
+                .connection
+                .read(|connection| {
+                    crate::applications::lifecycle::fetch_app_pack_gc_plan(connection)
+                })
+                .await?;
+            let Some(plan) = plan else {
+                break;
+            };
+            let prepared = tokio::task::spawn_blocking(move || {
+                crate::applications::lifecycle::build_app_pack_gc_writes(plan)
+            })
+            .await
+            .map_err(|err| StoreError::Io(std::io::Error::other(err)))??;
+            let applied = self
+                .log
+                .connection
+                .run(move |connection| {
+                    crate::applications::lifecycle::apply_app_pack_gc_repack(connection, prepared)
+                })
+                .await?;
+            if !applied.reap_ids.is_empty() {
+                self.log.connection.wait_reader_barrier().await?;
+                let reap_ids = applied.reap_ids;
+                self.log
+                    .connection
+                    .run(move |connection| {
+                        crate::applications::lifecycle::delete_reaped_app_packs_tx(
+                            connection, &reap_ids,
+                        )
+                    })
+                    .await?;
+            }
+        }
+
         let mut released_content_rows = 0u64;
         let has_pending_releases = self
             .log

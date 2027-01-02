@@ -5566,5 +5566,9 @@
   "nook.tuck.expand": "プレビューを表示",
   "nook.tuck.attention_waiting": "入力待ち",
   "nook.tuck.attention_secret": "パスワード入力",
-  "nook.tuck.attention_error": "要確認"
+  "nook.tuck.attention_error": "要確認",
+  "Deployment packages & runtime files": "デプロイパッケージとランタイムファイル",
+  "Remote server & sync mirror": "リモートサーバーと同期ミラー",
+  "Server directory, mirror replica & sync checkpoint": "サーバーディレクトリ、ミラーレプリカ、同期チェックポイント",
+  "Staged packages, lock files & runtime host state": "ステージングパッケージ、ロックファイル、ランタイムホスト状態"
 }

@@ -314,6 +314,7 @@ pub(super) struct EncodedArchive {
     header: Vec<u8>,
     sections: [Section; 6],
     pins: Vec<(String, i64)>,
+    operation_pins: Vec<(String, String, String)>,
     pub generation: i64,
     pub uncompressed_bytes: i64,
     pub compressed_bytes: i64,
@@ -338,6 +339,23 @@ impl EncodedArchive {
         )?;
         for (sha, len) in &self.pins {
             check(pin.execute(params![ns, sha, len])? == 1)?;
+        }
+        if !self.operation_pins.is_empty() {
+            // Guard for migration 0131, which publishes v2 archives before 0133 creates this table.
+            let has_op_pin_table: bool = c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_archive_operation_pins')",
+                [],
+                |row| row.get(0),
+            )?;
+            if has_op_pin_table {
+                let mut op_pin = c.prepare_cached(
+                    "INSERT OR IGNORE INTO agent_archive_operation_pins(namespace_id,deployment,namespace,operation)
+                     VALUES (?1,?2,?3,?4)",
+                )?;
+                for (deployment, namespace, operation) in &self.operation_pins {
+                    op_pin.execute(params![ns, deployment, namespace, operation])?;
+                }
+            }
         }
         cache::invalidate(identity(c, ns, self.generation)?);
         Ok(())
@@ -913,10 +931,19 @@ fn encode_inner(
         logical += section.raw as i64;
     }
     header.extend(hash(&header));
+    let mut operation_pins_set = std::collections::BTreeSet::new();
+    for pin in &m.operation_pins {
+        if let Some(triple) =
+            maka_event_log::applications::lifecycle::parse_recovery_ref_triple(&pin.reference_json)
+        {
+            operation_pins_set.insert(triple);
+        }
+    }
     Ok(EncodedArchive {
         header,
         sections,
         pins,
+        operation_pins: operation_pins_set.into_iter().collect(),
         generation,
         compressed_bytes: total as i64,
         uncompressed_bytes: logical,
@@ -2025,6 +2052,11 @@ fn read_range(
 }
 
 impl ArchiveReader<'_> {
+    /// Read only the operation_pins domain (section 2, domain 14) without decompressing
+    /// transcript history or content blob sections.
+    pub(super) fn read_operation_pins(&self) -> Result<Vec<OperationPinRow>, StoreError> {
+        self.domain(2, 14)
+    }
     pub fn tail(&self) -> (u64, String) {
         (self.tail.0 as u64, self.tail.1.clone())
     }

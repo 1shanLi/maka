@@ -76,7 +76,15 @@ const MIGRATIONS: &[Migration] = &[
         "identify each Host authorization",
         include_str!("../../migrations/0007_host_authorization.sql"),
     ),
+    Migration::sql(
+        8,
+        "index and prune expired join tokens",
+        include_str!("../../migrations/0008_prune_expired_join_tokens.sql"),
+    ),
 ];
+
+const SERVER_JOURNAL_SIZE_LIMIT: i64 = 1024 * 1024;
+const SERVER_WAL_AUTOCHECKPOINT: i64 = 256;
 
 pub(super) mod config;
 pub(super) mod storage;
@@ -201,8 +209,11 @@ impl Store {
         let worker = tokio::task::spawn_blocking(move || {
             let mut db = Connection::open(directory.join("server.sqlite"))?;
             db.pragma_update(None, "journal_mode", "WAL")?;
+            db.pragma_update(None, "journal_size_limit", SERVER_JOURNAL_SIZE_LIMIT)?;
+            db.pragma_update(None, "wal_autocheckpoint", SERVER_WAL_AUTOCHECKPOINT)?;
             let tx = db.transaction_with_behavior(Immediate)?;
             run(&tx, MIGRATIONS)?;
+            prune_expired_join_tokens(&tx, now_ms()?)?;
             let initialized = tx.query_row("SELECT EXISTS(SELECT 1 FROM meta)", [], |row| {
                 row.get::<_, bool>(0)
             })?;
@@ -219,6 +230,7 @@ impl Store {
                 )?;
             }
             tx.commit()?;
+            let _ = db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
             if ready.send(token.filter(|_| generated)).is_ok() {
                 while let Some(job) = work.blocking_recv() {
                     job(&mut db);
@@ -423,6 +435,7 @@ pub(super) fn invite(
     if request.max_uses == 0 {
         return Err(Error::Invalid("invite maxUses must be positive"));
     }
+    prune_expired_join_tokens(db, now)?;
     // InviteRole::Host with control=true authorizes only the optional companion
     // Desktop device in HostJoinRequest.device; the Host itself always remains PeerGrant::Root.
     let token = random_token("join");
@@ -459,11 +472,23 @@ fn consume_invite(
         )
         .optional()?
         .ok_or(Error::Unauthorized)?;
+    if let Err(err) = prune_expired_join_tokens(db, now) {
+        log::warn!("failed to prune expired/exhausted join tokens: {err}");
+    }
     Ok(if control {
         ServerDeviceRole::Control
     } else {
         ServerDeviceRole::Device
     })
+}
+
+fn prune_expired_join_tokens(db: &Connection, now: u64) -> DbResult<usize> {
+    let expired = db.execute(
+        "DELETE FROM join_tokens WHERE expires_at_ms <= ?1",
+        params![now],
+    )?;
+    let exhausted = db.execute("DELETE FROM join_tokens WHERE used_count >= max_uses", [])?;
+    Ok(expired + exhausted)
 }
 
 pub(super) enum HostJoinMode {
@@ -1210,5 +1235,61 @@ mod tests {
             )
             .unwrap();
         assert_eq!(revoked_name, "host");
+    }
+
+    #[test]
+    fn v8_prunes_expired_and_exhausted_join_tokens_preserving_active() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let tx = db.transaction().unwrap();
+        run(&tx, &MIGRATIONS[..7]).unwrap();
+        let now = now_ms().unwrap();
+        tx.execute(
+            "INSERT INTO join_tokens(token_hash, role, label, expires_at_ms, max_uses, used_count, created_at_ms, control) VALUES
+             (X'01', 'host', 'expired', ?1, 1, 0, ?2, 0),
+             (X'02', 'device', 'exhausted', ?3, 1, 1, ?2, 0),
+             (X'03', 'device', 'active', ?3, 2, 1, ?2, 0)",
+            params![now.saturating_sub(60_000), now.saturating_sub(120_000), now + 600_000],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+
+        let tx = db.transaction().unwrap();
+        run(&tx, MIGRATIONS).unwrap();
+        tx.commit().unwrap();
+
+        let remaining: Vec<String> = db
+            .prepare("SELECT label FROM join_tokens ORDER BY label")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        assert_eq!(remaining, vec!["active"]);
+
+        let plan: Vec<String> = db
+            .prepare("EXPLAIN QUERY PLAN DELETE FROM join_tokens WHERE expires_at_ms <= ?1")
+            .unwrap()
+            .query_map([now], |row| row.get(3))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        let joined = plan.join("\n");
+        assert!(
+            joined.contains("join_tokens_expires"),
+            "expected join_tokens_expires index in DELETE plan:\n{joined}"
+        );
+        let exhausted_plan: Vec<String> = db
+            .prepare("EXPLAIN QUERY PLAN DELETE FROM join_tokens WHERE used_count >= max_uses")
+            .unwrap()
+            .query_map([], |row| row.get(3))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        let exhausted_joined = exhausted_plan.join("\n");
+        assert!(
+            exhausted_joined.contains("USING INDEX join_tokens_exhausted")
+                || exhausted_joined.contains("USING COVERING INDEX join_tokens_exhausted"),
+            "expected join_tokens_exhausted partial index in DELETE plan:\n{exhausted_joined}"
+        );
     }
 }

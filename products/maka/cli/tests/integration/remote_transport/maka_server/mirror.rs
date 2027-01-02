@@ -1081,8 +1081,31 @@ async fn failing_session_does_not_starve_healthy_sessions_or_stall_sync() {
                 .unwrap();
             assert_eq!(updated, 1, "expected one room message row to corrupt");
         }
-        let checkpoint_path = sandbox.root.join("mirror-sync-checkpoint.json");
-        let _ = tokio::fs::remove_file(&checkpoint_path).await;
+        let checkpoint_path = sandbox.root.join("mirror-sync-checkpoint.sqlite");
+        for name in [
+            "mirror-sync-checkpoint.sqlite",
+            "mirror-sync-checkpoint.sqlite-wal",
+            "mirror-sync-checkpoint.sqlite-shm",
+            "mirror-sync-checkpoint.json",
+        ] {
+            let _ = tokio::fs::remove_file(sandbox.root.join(name)).await;
+        }
+        let read_checkpoint_sessions = |path: &std::path::Path| -> Option<std::collections::BTreeMap<String, Option<String>>> {
+            let conn = rusqlite::Connection::open_with_flags(
+                path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            ).ok()?;
+            let mut stmt = conn.prepare("SELECT session_id, payload_json FROM mirror_sync_sessions").ok()?;
+            let rows = stmt
+                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))
+                .ok()?;
+            let mut out = std::collections::BTreeMap::new();
+            for row in rows {
+                let (id, payload) = row.ok()?;
+                out.insert(id, payload);
+            }
+            Some(out)
+        };
 
         host = spawn_isolated(&bin, &sandbox);
         let (mut rpc, socket) = host.ready().await.unwrap();
@@ -1095,11 +1118,9 @@ async fn failing_session_does_not_starve_healthy_sessions_or_stall_sync() {
             if search.hits.len() != 1 || search.hits[0].session_id != good_room {
                 return None;
             }
-            let bytes = tokio::fs::read(&checkpoint_path).await.ok()?;
-            let cp: Value = serde_json::from_slice(&bytes).ok()?;
-            let sessions = cp.get("sessions")?.as_object()?;
-            let good_ready = sessions.get(&good_room).is_some_and(|v| !v.is_null());
-            let bad_not_marked_complete = sessions.get(&bad_room).is_none_or(Value::is_null);
+            let sessions = read_checkpoint_sessions(&checkpoint_path)?;
+            let good_ready = sessions.get(&good_room).is_some_and(|v| v.is_some());
+            let bad_not_marked_complete = sessions.get(&bad_room).is_none_or(Option::is_none);
             (good_ready && bad_not_marked_complete).then_some(())
         })
         .await;
@@ -1138,11 +1159,9 @@ async fn failing_session_does_not_starve_healthy_sessions_or_stall_sync() {
             (search.hits.len() == 1 && search.hits[0].session_id == good_room).then_some(())
         })
         .await;
-        let bytes = tokio::fs::read(&checkpoint_path).await.unwrap();
-        let cp: Value = serde_json::from_slice(&bytes).unwrap();
-        let sessions = cp.get("sessions").unwrap().as_object().unwrap();
-        assert!(sessions.get(&good_room).is_some_and(|v| !v.is_null()));
-        assert!(sessions.get(&bad_room).is_none_or(Value::is_null));
+        let sessions = read_checkpoint_sessions(&checkpoint_path).unwrap();
+        assert!(sessions.get(&good_room).is_some_and(|v| v.is_some()));
+        assert!(sessions.get(&bad_room).is_none_or(Option::is_none));
 
         host.retire(&mut rpc, &socket).await.unwrap();
         server.shutdown().await.unwrap();
@@ -1207,11 +1226,18 @@ async fn lost_checkpoint_skips_unchanged_history_via_source_digest_and_syncs_lat
 
         // Stop the Host and remove its local derived checkpoint to force inventory reconciliation.
         host.retire(&mut rpc, &socket).await.unwrap();
-        let checkpoint_path = sandbox.root.join("mirror-sync-checkpoint.json");
-        match tokio::fs::remove_file(&checkpoint_path).await {
-            Ok(()) => {}
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => panic!("failed to remove mirror checkpoint: {err}"),
+        let checkpoint_path = sandbox.root.join("mirror-sync-checkpoint.sqlite");
+        for name in [
+            "mirror-sync-checkpoint.sqlite",
+            "mirror-sync-checkpoint.sqlite-wal",
+            "mirror-sync-checkpoint.sqlite-shm",
+            "mirror-sync-checkpoint.json",
+        ] {
+            match tokio::fs::remove_file(sandbox.root.join(name)).await {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => panic!("failed to remove mirror checkpoint {name}: {err}"),
+            }
         }
         assert!(!checkpoint_path.exists());
         while history_pushes.try_recv().is_ok() {}
@@ -1227,12 +1253,19 @@ async fn lost_checkpoint_skips_unchanged_history_via_source_digest_and_syncs_lat
             if search.hits.len() != 1 || search.hits[0].session_id != fresh_room {
                 return None;
             }
-            let bytes = tokio::fs::read(&checkpoint_path).await.ok()?;
-            let cp: Value = serde_json::from_slice(&bytes).ok()?;
-            let sessions = cp.get("sessions")?.as_object()?;
-            (sessions.get(&unchanged_room).is_some_and(|v| !v.is_null())
-                && sessions.get(&fresh_room).is_some_and(|v| !v.is_null()))
-            .then_some(())
+            let conn = rusqlite::Connection::open_with_flags(
+                &checkpoint_path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            ).ok()?;
+            let has_room = |room_id: &str| -> bool {
+                conn.query_row(
+                    "SELECT payload_json IS NOT NULL FROM mirror_sync_sessions WHERE session_id = ?1",
+                    [room_id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .unwrap_or(false)
+            };
+            (has_room(&unchanged_room) && has_room(&fresh_room)).then_some(())
         })
         .await;
 

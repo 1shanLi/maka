@@ -438,8 +438,24 @@ pub(crate) fn execute_intent(
                 )
             }
         };
+        let target_deployment = reference.source.deployment.to_string();
+        let target_namespace = serde_json::to_string(&reference.namespace)?;
+        let settled_at: Option<i64> = connection
+            .prepare_cached(
+                "SELECT settled_at FROM application_operations
+                 WHERE deployment=?1 AND namespace=?2 AND operation=?3 AND settled_at IS NOT NULL",
+            )?
+            .query_row(
+                params![
+                    &target_deployment,
+                    &target_namespace,
+                    reference.operation.to_string(),
+                ],
+                |row| row.get(0),
+            )
+            .optional()?;
         connection
-            .prepare_cached("INSERT INTO application_intents (deployment,consumer,operation,source_revision,reference_json,reference_encoding,recovery_json,recovery_encoding) VALUES (?,?,?,?,?,?,?,?)")?
+            .prepare_cached("INSERT INTO application_intents (deployment,consumer,operation,source_revision,reference_json,reference_encoding,recovery_json,recovery_encoding,target_deployment,namespace,settled_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")?
             .execute(params![
                 caller.deployment.to_string(),
                 serde_json::to_string(&consumer)?,
@@ -449,6 +465,9 @@ pub(crate) fn execute_intent(
                 ref_enc,
                 rec_bytes.as_ref(),
                 rec_enc,
+                &target_deployment,
+                &target_namespace,
+                settled_at,
             ])?;
         let intent = CallerIntent {
             cursor: connection.last_insert_rowid() as u64,

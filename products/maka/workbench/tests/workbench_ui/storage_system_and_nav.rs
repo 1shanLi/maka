@@ -108,6 +108,9 @@ fn storage_system_detail_shows_core_database_and_allows_navigation_during_cleanu
     app.wait_for("text:6.26 GB").unwrap();
     app.wait_for("text:Configuration & credentials").unwrap();
     app.wait_for("text:Local drafts & client state").unwrap();
+    app.wait_for("text:Remote server & sync mirror").unwrap();
+    app.wait_for("text:Deployment packages & runtime files")
+        .unwrap();
 
     // Conflicting cleanup actions inside System & cache must remain disabled (no re-entrancy).
     let _ = app.press("text:Compact database");

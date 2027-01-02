@@ -669,3 +669,324 @@ fn publish(root: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     };
     result.and(cleanup)
 }
+
+/// Minimum idle age before dead transient artifacts inside an unlocked
+/// runtime-host control directory are eligible for sweeping.
+pub const STALE_PERIPHERAL_MAX_AGE: std::time::Duration =
+    std::time::Duration::from_secs(24 * 60 * 60);
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PeripheralSweepReport {
+    pub cleaned_control_artifacts: usize,
+    pub reclaimed_bytes: u64,
+}
+
+fn is_hex_root_id(name: &str) -> bool {
+    name.len() == 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn is_older_than(meta: &fs::Metadata, max_age: std::time::Duration) -> bool {
+    if max_age.is_zero() {
+        return true;
+    }
+    meta.modified()
+        .ok()
+        .and_then(|mtime| mtime.elapsed().ok())
+        .is_some_and(|age| age >= max_age)
+}
+
+/// Recursively confirm that a control directory contains no symlinks anywhere in
+/// its subtree and every entry is at least `max_age` old.
+fn dir_and_descendants_older_than_no_symlinks(dir: &Path, max_age: std::time::Duration) -> bool {
+    const MAX_DEPTH: usize = 16;
+    fn walk(path: &Path, max_age: std::time::Duration, depth: usize) -> bool {
+        if depth > MAX_DEPTH {
+            return false;
+        }
+        let Ok(meta) = fs::symlink_metadata(path) else {
+            return false;
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() || !ft.is_dir() || !is_older_than(&meta, max_age) {
+            return false;
+        }
+        let Ok(entries) = fs::read_dir(path) else {
+            return false;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return false;
+            };
+            let child_path = entry.path();
+            let Ok(child_meta) = fs::symlink_metadata(&child_path) else {
+                return false;
+            };
+            let child_ft = child_meta.file_type();
+            if child_ft.is_symlink() || !is_older_than(&child_meta, max_age) {
+                return false;
+            }
+            if child_ft.is_dir() && !walk(&child_path, max_age, depth + 1) {
+                return false;
+            }
+        }
+        true
+    }
+    walk(dir, max_age, 0)
+}
+
+fn is_stale_transient_control_artifact(name: &str) -> bool {
+    name == "registration.json" || name.ends_with(".tmp") || name.starts_with(".tmp")
+}
+
+/// Safely reclaim dead transient artifacts inside stale, unlocked
+/// `runtime-hosts/<root_id>/` directories (orphaned `registration.json` and temp files).
+/// Log bounding/truncation is intentionally NOT performed here; callers with host-runtime
+/// log primitives pass a callback via `sweep_stale_peripheral_state_with` so log maintenance
+/// uses the audited directory-FD / O_NOFOLLOW / nlink==1 implementation under the held lease.
+///
+/// Strictly preserves:
+/// - `active_root_id`, any directory without an existing acquirable `<root_id>.lock`
+///   lease, any held root lease (matching `lock::acquire_existing` / F_OFD_SETLK on Linux),
+///   any directory containing symlinks or recently modified descendants,
+/// - all stable lock files (`<root_id>.lock`, `tui-launch-*.lock`, `executor.lock`) per
+///   the `FileLease` / `RootOwner` never-unlink contract,
+/// - all `runtime-hosts/<root_id>/` and `deployments/<root_id>/` directories so idle
+///   unmanaged `--state-root` instances remain openable via `RootOwner::open_existing`.
+pub fn sweep_stale_peripheral_state(
+    namespaces: &RootNamespaces,
+    active_root_id: &str,
+    max_age: std::time::Duration,
+) -> PeripheralSweepReport {
+    sweep_stale_peripheral_state_with(namespaces, active_root_id, max_age, |_| {})
+}
+
+/// Same as `sweep_stale_peripheral_state`, invoking `on_stale_root(root_id)` for each
+/// verified stale, symlink-free control directory while its matching exclusive root lease
+/// is still held.
+pub fn sweep_stale_peripheral_state_with(
+    namespaces: &RootNamespaces,
+    active_root_id: &str,
+    max_age: std::time::Duration,
+    mut on_stale_root: impl FnMut(&str),
+) -> PeripheralSweepReport {
+    let mut report = PeripheralSweepReport::default();
+
+    let Ok(entries) = fs::read_dir(&namespaces.control) else {
+        return report;
+    };
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if name == active_root_id || !is_hex_root_id(&name) {
+            continue;
+        }
+        let dir_path = entry.path();
+        if !dir_and_descendants_older_than_no_symlinks(&dir_path, max_age) {
+            continue;
+        }
+        // Require holding the exact matching root ownership lock before touching any
+        // file inside the control directory; never clean locklessly if lock is absent.
+        let lock_path = namespaces.ownership.join(format!("{name}.lock"));
+        let Ok(Some(_guard)) = try_acquire_existing_root_lease(&lock_path) else {
+            continue;
+        };
+        // Re-verify recursively under the held lock.
+        if !dir_and_descendants_older_than_no_symlinks(&dir_path, max_age) {
+            continue;
+        }
+        if let Ok(children) = fs::read_dir(&dir_path) {
+            for child in children.flatten() {
+                let Some(child_name) = child.file_name().to_str().map(str::to_owned) else {
+                    continue;
+                };
+                if !is_stale_transient_control_artifact(&child_name) {
+                    continue;
+                }
+                let child_path = child.path();
+                let Ok(meta) = fs::symlink_metadata(&child_path) else {
+                    continue;
+                };
+                if !meta.file_type().is_file() || !is_older_than(&meta, max_age) {
+                    continue;
+                }
+                let len = meta.len();
+                if fs::remove_file(&child_path).is_ok() {
+                    report.cleaned_control_artifacts += 1;
+                    report.reclaimed_bytes = report.reclaimed_bytes.saturating_add(len);
+                }
+            }
+        }
+        on_stale_root(&name);
+    }
+
+    report
+}
+
+#[cfg(test)]
+mod peripheral_sweep_tests {
+    use super::*;
+
+    #[test]
+    fn sweep_cleans_stale_control_artifacts_under_matching_lock_and_never_unlinks_locks() {
+        let dir = tempfile::tempdir().unwrap();
+        let ownership = dir.path().join("state-root-owners");
+        let control = dir.path().join("runtime-hosts");
+        let deployments = dir.path().join("deployments");
+        fs::create_dir_all(&ownership).unwrap();
+        fs::create_dir_all(&control).unwrap();
+        fs::create_dir_all(&deployments).unwrap();
+        let namespaces = RootNamespaces {
+            ownership: ownership.clone(),
+            control: control.clone(),
+        };
+
+        let active_id = "a".repeat(64);
+        let locked_id = "b".repeat(64);
+        let unlocked_id = "c".repeat(64);
+        let lockless_id = "d".repeat(64);
+        let launch_hash = "e".repeat(64);
+
+        // 1. Active root (must be untouched even with max_age = 0).
+        fs::create_dir_all(control.join(&active_id)).unwrap();
+        fs::write(control.join(&active_id).join("registration.json"), b"{}").unwrap();
+        fs::write(ownership.join(format!("{active_id}.lock")), b"").unwrap();
+
+        // 2. Peer root held via real RootOwner lock primitive (lock::acquire / F_OFD_SETLK on Linux).
+        fs::create_dir_all(control.join(&locked_id)).unwrap();
+        fs::write(control.join(&locked_id).join("registration.json"), b"{}").unwrap();
+        fs::write(control.join(&locked_id).join("host.stderr.log"), b"live").unwrap();
+        let locked_path = ownership.join(format!("{locked_id}.lock"));
+        let _held_root = lock::acquire(&locked_path).unwrap();
+
+        // 3. Idle unlocked root with stale transient artifacts + stable lock files.
+        fs::create_dir_all(control.join(&unlocked_id)).unwrap();
+        fs::write(control.join(&unlocked_id).join("registration.json"), b"{}").unwrap();
+        fs::write(control.join(&unlocked_id).join("host.stderr.log.1"), b"rot").unwrap();
+        fs::write(
+            control.join(&unlocked_id).join("host.stderr.log"),
+            b"old log",
+        )
+        .unwrap();
+        fs::write(control.join(&unlocked_id).join(".tmp123"), b"partial").unwrap();
+        let unlocked_lock = ownership.join(format!("{unlocked_id}.lock"));
+        drop(lock::acquire(&unlocked_lock).unwrap());
+        let launch_lock = ownership.join(format!("tui-launch-{launch_hash}.lock"));
+        let _held_launch = FileLease::acquire(&launch_lock).unwrap();
+
+        // 4. Control dir with NO lock file: must NEVER be modified locklessly.
+        fs::create_dir_all(control.join(&lockless_id)).unwrap();
+        fs::write(control.join(&lockless_id).join("registration.json"), b"{}").unwrap();
+
+        // With 24h max_age, fresh files are NOT swept.
+        let skipped =
+            sweep_stale_peripheral_state(&namespaces, &active_id, STALE_PERIPHERAL_MAX_AGE);
+        assert_eq!(skipped, PeripheralSweepReport::default());
+        assert!(
+            control
+                .join(&unlocked_id)
+                .join("registration.json")
+                .exists()
+        );
+
+        // With zero max_age, only the unlocked root dead transient artifacts are cleaned;
+        // normal non-oversize host.stderr.log files stay intact (log bounding is delegated
+        // to host-runtime::logs::Source::maintain_with_limit under the held root lease).
+        let mut visited_roots = Vec::new();
+        let swept = sweep_stale_peripheral_state_with(
+            &namespaces,
+            &active_id,
+            std::time::Duration::ZERO,
+            |root_id| visited_roots.push(root_id.to_owned()),
+        );
+        assert_eq!(swept.cleaned_control_artifacts, 2);
+        assert!(swept.reclaimed_bytes > 0);
+        assert_eq!(visited_roots, vec![unlocked_id.clone()]);
+
+        // Active, locked, and lockless roots remain completely untouched.
+        assert!(control.join(&active_id).join("registration.json").exists());
+        assert!(control.join(&locked_id).join("registration.json").exists());
+        assert_eq!(
+            fs::read(control.join(&locked_id).join("host.stderr.log")).unwrap(),
+            b"live"
+        );
+        assert!(
+            control
+                .join(&lockless_id)
+                .join("registration.json")
+                .exists()
+        );
+
+        // Unlocked root directory, lock files, FileLease, and normal stderr logs are preserved.
+        assert!(control.join(&unlocked_id).is_dir());
+        assert!(unlocked_lock.exists());
+        assert!(launch_lock.exists());
+        assert!(
+            !control
+                .join(&unlocked_id)
+                .join("registration.json")
+                .exists()
+        );
+        assert!(!control.join(&unlocked_id).join(".tmp123").exists());
+        assert_eq!(
+            fs::read(control.join(&unlocked_id).join("host.stderr.log")).unwrap(),
+            b"old log"
+        );
+        assert!(
+            control
+                .join(&unlocked_id)
+                .join("host.stderr.log.1")
+                .exists()
+        );
+
+        // Unlocked idle root stays openable via RootOwner::open_existing after sweep.
+        let state_root = dir.path().join("idle-state-root");
+        fs::create_dir_all(&state_root).unwrap();
+        let created = RootOwner::create(&state_root, &namespaces).unwrap();
+        let idle_root_id = created.root_id().to_owned();
+        let idle_reg = created.control_directory().join("registration.json");
+        fs::write(&idle_reg, b"{}").unwrap();
+        drop(created);
+
+        let after_idle =
+            sweep_stale_peripheral_state(&namespaces, &active_id, std::time::Duration::ZERO);
+        assert_eq!(after_idle.cleaned_control_artifacts, 1);
+        assert!(!idle_reg.exists());
+        let reopened = RootOwner::open_existing(&state_root, &namespaces).unwrap();
+        assert_eq!(reopened.root_id(), idle_root_id);
+        reopened.validate_current().unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sweep_rejects_symlink_inside_control_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let ownership = dir.path().join("state-root-owners");
+        let control = dir.path().join("runtime-hosts");
+        fs::create_dir_all(&ownership).unwrap();
+        fs::create_dir_all(&control).unwrap();
+        let namespaces = RootNamespaces {
+            ownership: ownership.clone(),
+            control: control.clone(),
+        };
+
+        let active_id = "a".repeat(64);
+        let sym_id = "f".repeat(64);
+        fs::create_dir_all(control.join(&sym_id)).unwrap();
+        fs::write(control.join(&sym_id).join("registration.json"), b"{}").unwrap();
+        let victim = dir.path().join("victim.txt");
+        fs::write(&victim, b"do not touch").unwrap();
+        std::os::unix::fs::symlink(&victim, control.join(&sym_id).join("host.stderr.log.1"))
+            .unwrap();
+        drop(lock::acquire(&ownership.join(format!("{sym_id}.lock"))).unwrap());
+
+        let report =
+            sweep_stale_peripheral_state(&namespaces, &active_id, std::time::Duration::ZERO);
+        assert_eq!(report, PeripheralSweepReport::default());
+        assert!(control.join(&sym_id).join("registration.json").exists());
+        assert!(victim.exists());
+    }
+}

@@ -28,6 +28,7 @@ pub mod channels;
 pub mod connection_summaries;
 pub mod connection_test;
 mod database;
+pub use database::MIGRATIONS;
 mod effect_snapshot;
 mod mcp_trust;
 pub use effect_snapshot::{ConnectionObservation, UsageFingerprint, UsageObservation};

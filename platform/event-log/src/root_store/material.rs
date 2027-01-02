@@ -36,6 +36,8 @@ use tokio::{sync::oneshot, time::Instant};
 use tokio_util::sync::CancellationToken;
 
 const PENDING_RELEASE_BATCH_LIMIT: usize = 512;
+const LIFECYCLE_PRUNE_BATCH_LIMIT: usize = 512;
+const LIFECYCLE_PRUNE_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const BACKGROUND_COALESCE_WINDOW: Duration = Duration::from_millis(250);
 const BACKGROUND_BUSY_RETRY_DELAY: Duration = Duration::from_millis(250);
 const BACKGROUND_MAX_DEFER_WINDOW: Duration = Duration::from_secs(2);
@@ -47,6 +49,7 @@ struct MaintenancePolicy {
     busy_retry_delay: Duration,
     max_defer_window: Duration,
     pack_backlog_high_water_bytes: usize,
+    lifecycle_prune_interval: Duration,
 }
 
 impl Default for MaintenancePolicy {
@@ -56,12 +59,14 @@ impl Default for MaintenancePolicy {
             busy_retry_delay: BACKGROUND_BUSY_RETRY_DELAY,
             max_defer_window: BACKGROUND_MAX_DEFER_WINDOW,
             pack_backlog_high_water_bytes: PACK_BACKLOG_HIGH_WATER_BYTES,
+            lifecycle_prune_interval: LIFECYCLE_PRUNE_INTERVAL,
         }
     }
 }
 
 pub(super) async fn maintain(
     log: &EventLog,
+    compact_lock: &tokio::sync::Mutex<()>,
     ready: oneshot::Receiver<()>,
     stop: CancellationToken,
 ) {
@@ -72,6 +77,7 @@ pub(super) async fn maintain(
             if ready.await.is_ok() {
                 collect_with_policy(
                     log,
+                    compact_lock,
                     &stop,
                     MaintenancePolicy::default(),
                     PACK_BACKLOG_PROBE_MAX_ROWS,
@@ -90,6 +96,9 @@ struct BackgroundState {
     first_deferred_at: Option<Instant>,
     next_background_at: Option<Instant>,
     next_high_water_check_at: Option<Instant>,
+    next_lifecycle_prune_at: Option<Instant>,
+    lifecycle_prune_due: bool,
+    lifecycle_prune_cursor: crate::applications::lifecycle::LifecyclePruneCursor,
     try_vacuum: bool,
     backlog: PackBacklogEstimate,
 }
@@ -101,6 +110,9 @@ impl BackgroundState {
             first_deferred_at: None,
             next_background_at: None,
             next_high_water_check_at: None,
+            next_lifecycle_prune_at: None,
+            lifecycle_prune_due: true,
+            lifecycle_prune_cursor: Default::default(),
             try_vacuum: true,
             backlog: PackBacklogEstimate::default(),
         }
@@ -159,30 +171,37 @@ impl BackgroundState {
         self.backlog.reset();
     }
 
-    fn fail(&mut self, error: crate::StoreError) {
-        // A later release or reopen resumes the durable work.
+    fn fail(&mut self, error: crate::StoreError, policy: MaintenancePolicy) {
+        // A later release or reopen resumes the durable work; push the periodic
+        // lifecycle wake out by lifecycle_prune_interval so persistent failures
+        // never busy-spin on an already-expired deadline.
         eprintln!("Root material compaction failed: {error}");
         self.pending = false;
         self.first_deferred_at = None;
         self.next_background_at = None;
         self.next_high_water_check_at = None;
+        self.lifecycle_prune_due = false;
+        self.lifecycle_prune_cursor = Default::default();
+        self.next_lifecycle_prune_at = Some(Instant::now() + policy.lifecycle_prune_interval);
         self.backlog.reset();
     }
 
     fn next_wake_at(&self) -> Option<Instant> {
-        if !self.pending {
-            return None;
+        if self.pending {
+            let background_at = self.next_background_at?;
+            Some(match self.next_high_water_check_at {
+                Some(hw_at) => background_at.min(hw_at),
+                None => background_at,
+            })
+        } else {
+            self.next_lifecycle_prune_at
         }
-        let background_at = self.next_background_at?;
-        Some(match self.next_high_water_check_at {
-            Some(hw_at) => background_at.min(hw_at),
-            None => background_at,
-        })
     }
 }
 
 async fn collect_with_policy<V>(
     log: &EventLog,
+    compact_lock: &tokio::sync::Mutex<()>,
     stop: &CancellationToken,
     policy: MaintenancePolicy,
     backlog_probe_max_rows: usize,
@@ -212,15 +231,29 @@ async fn collect_with_policy<V>(
             match drain_pending_releases(log, stop).await {
                 Ok(true) => bg.try_vacuum = true,
                 Ok(false) => {}
-                Err(error) => bg.fail(error),
+                Err(error) => bg.fail(error, policy),
             }
             if stop.is_cancelled() {
                 return;
             }
         }
 
+        // Wake an idle Host when the periodic lifecycle prune timer expires so 7-day
+        // operation/intent and 14-day shell_run expiries drain without needing a write burst.
+        // Consume next_lifecycle_prune_at immediately so busy deferrals never re-wake in the past.
+        if !bg.pending
+            && bg
+                .next_lifecycle_prune_at
+                .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            bg.next_lifecycle_prune_at = None;
+            bg.lifecycle_prune_due = true;
+            bg.pending = true;
+            bg.next_background_at = None;
+        }
+
         // Evaluate due background deadlines before looping back to newly arrived releases so
-        // continuous notification bursts cannot starve high-water checks or `max_defer_window`.
+        // continuous notification bursts cannot starve high-water checks or \`max_defer_window\`.
         if bg.pending {
             let now = Instant::now();
             let background_due = bg.next_background_at.is_none_or(|deadline| now >= deadline);
@@ -244,21 +277,33 @@ async fn collect_with_policy<V>(
                     .await
                     {
                         Ok(true) => {
-                            match run_pack_only_step(log, &mut bg.try_vacuum, &mut bg.backlog).await
+                            match run_pack_only_step(
+                                log,
+                                compact_lock,
+                                stop,
+                                &mut bg.try_vacuum,
+                                &mut bg.backlog,
+                            )
+                            .await
                             {
                                 Ok(_) => bg.pace_after_high_water_pack(policy),
-                                Err(error) => bg.fail(error),
+                                Err(error) => bg.fail(error, policy),
                             }
                         }
                         Ok(false) => bg.defer_within_cap(now, policy),
-                        Err(error) => bg.fail(error),
+                        Err(error) => bg.fail(error, policy),
                     }
                 } else {
                     match run_background_step(
                         log,
+                        compact_lock,
                         stop,
                         &mut bg.try_vacuum,
                         &mut bg.backlog,
+                        &mut bg.lifecycle_prune_due,
+                        &mut bg.lifecycle_prune_cursor,
+                        &mut bg.next_lifecycle_prune_at,
+                        policy.lifecycle_prune_interval,
                         vacuum,
                     )
                     .await
@@ -266,7 +311,7 @@ async fn collect_with_policy<V>(
                         Ok(true) if foreground_busy => bg.pace_after_busy_step(policy),
                         Ok(true) => bg.continue_immediately_while_idle(),
                         Ok(false) => bg.clear_after_done(),
-                        Err(error) => bg.fail(error),
+                        Err(error) => bg.fail(error, policy),
                     }
                 }
             } else if high_water_due {
@@ -279,16 +324,24 @@ async fn collect_with_policy<V>(
                 .await
                 {
                     Ok(true) => {
-                        match run_pack_only_step(log, &mut bg.try_vacuum, &mut bg.backlog).await {
+                        match run_pack_only_step(
+                            log,
+                            compact_lock,
+                            stop,
+                            &mut bg.try_vacuum,
+                            &mut bg.backlog,
+                        )
+                        .await
+                        {
                             Ok(_) => bg.pace_after_high_water_pack(policy),
-                            Err(error) => bg.fail(error),
+                            Err(error) => bg.fail(error, policy),
                         }
                     }
                     Ok(false) => {
                         bg.next_high_water_check_at =
                             Some(Instant::now() + policy.busy_retry_delay);
                     }
-                    Err(error) => bg.fail(error),
+                    Err(error) => bg.fail(error, policy),
                 }
             }
         }
@@ -413,6 +466,8 @@ enum BackgroundAction {
     Done,
     Recompress(RecompressCandidates),
     SweepOrphanPacks(Vec<i64>),
+    ReapAppPacks(crate::applications::lifecycle::AppPackGcPlan),
+    PruneLifecycle(u64),
     Pack(PackCandidates),
     IncrementalVacuum,
 }
@@ -445,9 +500,16 @@ fn run_incremental_vacuum(
 
 async fn run_pack_only_step(
     log: &EventLog,
+    compact_lock: &tokio::sync::Mutex<()>,
+    stop: &CancellationToken,
     try_vacuum: &mut bool,
     backlog: &mut PackBacklogEstimate,
 ) -> Result<bool, crate::StoreError> {
+    let _compact_guard = tokio::select! {
+        biased;
+        () = stop.cancelled() => return Ok(false),
+        guard = compact_lock.lock() => guard,
+    };
     let candidates = log
         .connection
         .read(|connection| {
@@ -469,11 +531,17 @@ async fn run_pack_only_step(
     Ok(applied)
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn run_background_step<V>(
     log: &EventLog,
+    compact_lock: &tokio::sync::Mutex<()>,
     stop: &CancellationToken,
     try_vacuum: &mut bool,
     backlog: &mut PackBacklogEstimate,
+    lifecycle_prune_due: &mut bool,
+    lifecycle_prune_cursor: &mut crate::applications::lifecycle::LifecyclePruneCursor,
+    next_lifecycle_prune_at: &mut Option<Instant>,
+    lifecycle_prune_interval: Duration,
     vacuum: V,
 ) -> Result<bool, crate::StoreError>
 where
@@ -482,15 +550,31 @@ where
         + Send
         + 'static,
 {
+    let _compact_guard = tokio::select! {
+        biased;
+        () = stop.cancelled() => return Ok(false),
+        guard = compact_lock.lock() => guard,
+    };
     let mut probe = BackgroundProbe::Full;
     loop {
         if stop.is_cancelled() {
             return Ok(false);
         }
         let check_vacuum = *try_vacuum;
+        if !*lifecycle_prune_due && next_lifecycle_prune_at.is_some_and(|at| Instant::now() >= at) {
+            *lifecycle_prune_due = true;
+            *next_lifecycle_prune_at = None;
+        }
+        let prune_due = *lifecycle_prune_due;
+        let prune_cursor = *lifecycle_prune_cursor;
+        let now_ms = if prune_due {
+            Some(crate::applications::lifecycle::now_millis()?)
+        } else {
+            None
+        };
         // Complete SQLite read probes and release the reader snapshot before pack/batch
         // Zstd compression, reader barriers, or sleeping so WAL checkpoints never pin.
-        // Legacy oversized (>8 MiB) recompression still streams through `blob_open`.
+        // Legacy oversized (>8 MiB) recompression still streams through \`blob_open\`.
         let action = log
             .connection
             .read(move |connection| {
@@ -503,6 +587,20 @@ where
                     let orphan_ids = list_orphan_pack_ids(connection, 256)?;
                     if !orphan_ids.is_empty() {
                         return Ok(BackgroundAction::SweepOrphanPacks(orphan_ids));
+                    }
+                    if let Some(plan) =
+                        crate::applications::lifecycle::fetch_app_pack_gc_plan(connection)?
+                    {
+                        return Ok(BackgroundAction::ReapAppPacks(plan));
+                    }
+                    if let Some(now_ms) = now_ms
+                        && crate::applications::lifecycle::has_expired_lifecycle_rows(
+                            connection,
+                            now_ms,
+                            prune_cursor,
+                        )?
+                    {
+                        return Ok(BackgroundAction::PruneLifecycle(now_ms));
                     }
                 }
                 if let Some(candidates) = fetch_pack_candidates(
@@ -523,6 +621,23 @@ where
             })
             .await?;
 
+        // Advance lifecycle prune cooldown ONLY when the Full probe actually ran
+        // has_expired_lifecycle_rows and confirmed nothing expired (never when
+        // Recompress, SweepOrphanPacks, or ReapAppPacks preempted it).
+        if probe == BackgroundProbe::Full
+            && prune_due
+            && matches!(
+                action,
+                BackgroundAction::Pack(_)
+                    | BackgroundAction::IncrementalVacuum
+                    | BackgroundAction::Done
+            )
+        {
+            *lifecycle_prune_due = false;
+            *lifecycle_prune_cursor = Default::default();
+            *next_lifecycle_prune_at = Some(Instant::now() + lifecycle_prune_interval);
+        }
+
         let candidates = match action {
             BackgroundAction::Done => return Ok(false),
             BackgroundAction::Pack(candidates) => {
@@ -540,6 +655,83 @@ where
                 }
                 // Orphan packs were already cleared concurrently; fall through to Pack/Vacuum
                 // in the same step instead of terminating the pass early.
+                probe = BackgroundProbe::PackAndVacuum;
+                continue;
+            }
+            BackgroundAction::ReapAppPacks(plan) => {
+                let prepared = tokio::task::spawn_blocking(move || {
+                    crate::applications::lifecycle::build_app_pack_gc_writes(plan)
+                })
+                .await
+                .map_err(|err| crate::StoreError::Io(std::io::Error::other(err)))??;
+                let applied = log
+                    .connection
+                    .run(move |connection| {
+                        crate::applications::lifecycle::apply_app_pack_gc_repack(
+                            connection, prepared,
+                        )
+                    })
+                    .await?;
+                let mut deleted = 0usize;
+                if !applied.reap_ids.is_empty() {
+                    log.connection.wait_reader_barrier().await?;
+                    let reap_ids = applied.reap_ids;
+                    deleted = log
+                        .connection
+                        .run(move |connection| {
+                            crate::applications::lifecycle::delete_reaped_app_packs_tx(
+                                connection, &reap_ids,
+                            )
+                        })
+                        .await?;
+                }
+                if deleted > 0 {
+                    *try_vacuum = true;
+                    return Ok(true);
+                }
+                if applied.cleared_dense > 0 {
+                    return Ok(true);
+                }
+                probe = BackgroundProbe::PackAndVacuum;
+                continue;
+            }
+            BackgroundAction::PruneLifecycle(now_ms) => {
+                let cursor_in = *lifecycle_prune_cursor;
+                let report = log
+                    .connection
+                    .run(move |connection| {
+                        crate::applications::lifecycle::prune_expired_lifecycle_batch(
+                            connection,
+                            now_ms,
+                            LIFECYCLE_PRUNE_BATCH_LIMIT,
+                            cursor_in,
+                        )
+                    })
+                    .await?;
+                *lifecycle_prune_cursor = report.next_cursor;
+                let deleted = report.total_deleted();
+                if report.deleted_operations > 0 {
+                    // Wake urgent pending_content_releases drain so outcome_content_id rows
+                    // released by operation_content_released do not stall until next commit.
+                    log.commits.notice().material_released();
+                }
+                if !report.has_more {
+                    // Pass exhausted all expired operations, intents, and shell runs.
+                    // Consume the due cycle before returning so a final deleting batch
+                    // never triggers a redundant full rescan of a long pinned prefix.
+                    *lifecycle_prune_due = false;
+                    *lifecycle_prune_cursor = Default::default();
+                    *next_lifecycle_prune_at = Some(Instant::now() + lifecycle_prune_interval);
+                }
+                if deleted > 0 {
+                    *try_vacuum = true;
+                    return Ok(true);
+                }
+                if report.has_more {
+                    // Bounded inspection hit a pinned prefix; continue advancing monotonically
+                    // on the next step instead of declaring the pass finished.
+                    return Ok(true);
+                }
                 probe = BackgroundProbe::PackAndVacuum;
                 continue;
             }
@@ -782,8 +974,17 @@ mod tests {
         {
             let log = Arc::clone(&self.log);
             let stop = self.stop.clone();
+            let compact_lock = Arc::new(tokio::sync::Mutex::new(()));
             self.worker = Some(tokio::spawn(async move {
-                collect_with_policy(&log, &stop, policy, backlog_probe_max_rows, vacuum).await;
+                collect_with_policy(
+                    &log,
+                    &compact_lock,
+                    &stop,
+                    policy,
+                    backlog_probe_max_rows,
+                    vacuum,
+                )
+                .await;
             }));
         }
 
@@ -939,6 +1140,7 @@ mod tests {
             busy_retry_delay: Duration::from_millis(40),
             max_defer_window: Duration::from_secs(10),
             pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+            lifecycle_prune_interval: LIFECYCLE_PRUNE_INTERVAL,
         });
 
         assert!(
@@ -1008,6 +1210,7 @@ mod tests {
             busy_retry_delay: Duration::from_millis(40),
             max_defer_window: Duration::from_millis(240),
             pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+            lifecycle_prune_interval: LIFECYCLE_PRUNE_INTERVAL,
         });
 
         let deadline = std::time::Instant::now() + Duration::from_secs(2);
@@ -1078,6 +1281,7 @@ mod tests {
                 busy_retry_delay: Duration::from_millis(40),
                 max_defer_window: Duration::from_secs(30),
                 pack_backlog_high_water_bytes: 512 * 1024,
+                lifecycle_prune_interval: LIFECYCLE_PRUNE_INTERVAL,
             },
             128,
             run_incremental_vacuum,
@@ -1169,6 +1373,7 @@ mod tests {
                 busy_retry_delay: Duration::from_millis(30),
                 max_defer_window: Duration::from_millis(200),
                 pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+                lifecycle_prune_interval: LIFECYCLE_PRUNE_INTERVAL,
             },
             stalled_vacuum,
         );
@@ -1214,5 +1419,411 @@ mod tests {
         );
 
         fixture.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn idle_host_wakes_for_lifecycle_prune_and_reap_app_packs_does_not_delay_prune() {
+        let mut fixture = CollectorFixture::open().await;
+
+        // Start collector with a short lifecycle prune interval on an otherwise idle Host.
+        // Initial startup pass finds nothing expired and transitions to idle (bg.pending = false).
+        fixture.start(MaintenancePolicy {
+            coalesce_window: Duration::from_millis(20),
+            busy_retry_delay: Duration::from_millis(20),
+            max_defer_window: Duration::from_millis(100),
+            pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+            lifecycle_prune_interval: Duration::from_millis(120),
+        });
+        tokio::time::sleep(Duration::from_millis(60)).await;
+
+        // Seed BOTH a queued empty owned_by_apps=1 pack (so ReapAppPacks runs first!)
+        // AND an expired settled operation — WITHOUT sending any material release notification!
+        fixture
+            .log
+            .connection
+            .run(|conn| {
+                conn.execute(
+                    "INSERT INTO application_operation_contracts(digest, contract_json, contract_encoding)
+                     VALUES ('d1', CAST('{}' AS BLOB), 0)",
+                    [],
+                )?;
+                conn.execute(
+                    "INSERT INTO content_packs(logical_bytes, payload, owned_by_apps)
+                     VALUES (128, X'010203', 1)",
+                    [],
+                )?;
+                let dead_pack_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO application_pack_gc_candidates(pack_id) VALUES (?1)",
+                    [dead_pack_id],
+                )?;
+                let expired_ts = crate::applications::lifecycle::now_millis()?
+                    .saturating_sub(crate::applications::lifecycle::OPERATION_RETENTION_MS + 60_000)
+                    as i64;
+                conn.execute(
+                    r#"INSERT INTO application_operations(
+                         deployment, namespace, operation, source_revision,
+                         request_json, request_encoding, outcome_content_id,
+                         outcome_json, cleanup_json, contract_digest, settled_at
+                     ) VALUES ('dep', '["ns"]', 'expired-op', 1, CAST('{}' AS BLOB), 0, NULL,
+                               '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1', ?1)"#,
+                    [expired_ts],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        // Idle Host must wake automatically when lifecycle_prune_interval elapses, reap the
+        // queued app pack WITHOUT pushing back lifecycle prune, AND prune the expired op.
+        assert!(
+            wait_until(Duration::from_secs(3), || async {
+                fixture
+                    .log
+                    .connection
+                    .read(|conn| {
+                        let ops: i64 = conn.query_row(
+                            "SELECT COUNT(*) FROM application_operations",
+                            [],
+                            |r| r.get(0),
+                        )?;
+                        let cands: i64 = conn.query_row(
+                            "SELECT COUNT(*) FROM application_pack_gc_candidates",
+                            [],
+                            |r| r.get(0),
+                        )?;
+                        let app_packs: i64 = conn.query_row(
+                            "SELECT COUNT(*) FROM content_packs WHERE owned_by_apps = 1",
+                            [],
+                            |r| r.get(0),
+                        )?;
+                        Ok(ops == 0 && cands == 0 && app_packs == 0)
+                    })
+                    .await
+                    .unwrap()
+            })
+            .await,
+            "idle Host must wake on lifecycle_prune_interval and drain both ReapAppPacks and PruneLifecycle"
+        );
+
+        fixture.shutdown().await;
+    }
+
+    #[test]
+    fn background_state_never_busy_spins_on_expired_lifecycle_deadline_or_fail() {
+        let policy = MaintenancePolicy {
+            coalesce_window: Duration::from_millis(50),
+            busy_retry_delay: Duration::from_millis(40),
+            max_defer_window: Duration::from_millis(200),
+            pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+            lifecycle_prune_interval: Duration::from_secs(60),
+        };
+        let mut bg = BackgroundState::startup();
+        let past = Instant::now() - Duration::from_secs(10);
+        bg.next_lifecycle_prune_at = Some(past);
+
+        // When pending work is deferred for busy foreground / coalescing, next_wake_at()
+        // must follow work_at (in the future) and NEVER return the expired lifecycle deadline.
+        let now = Instant::now();
+        bg.defer_within_cap(now, policy);
+        let wake = bg
+            .next_wake_at()
+            .expect("deferred pending work must have wake");
+        assert!(
+            wake >= now + Duration::from_millis(30),
+            "pending wake must respect busy_retry_delay instead of spinning on past lifecycle deadline"
+        );
+
+        // On fail(), pending clears and next_lifecycle_prune_at is pushed forward by
+        // lifecycle_prune_interval so persistent SQL errors never tight-loop.
+        bg.fail(
+            crate::StoreError::Io(std::io::Error::other("simulated sql failure")),
+            policy,
+        );
+        assert!(!bg.pending);
+        assert!(!bg.lifecycle_prune_due);
+        let retry_wake = bg
+            .next_wake_at()
+            .expect("idle state after fail must schedule future lifecycle retry");
+        assert!(
+            retry_wake > Instant::now() + Duration::from_secs(30),
+            "fail() must push expired lifecycle deadline into the future"
+        );
+    }
+
+    #[tokio::test]
+    async fn busy_foreground_with_due_lifecycle_deadline_defers_without_spinning_then_prunes() {
+        let mut fixture = CollectorFixture::open().await;
+        fixture.start(MaintenancePolicy {
+            coalesce_window: Duration::from_millis(30),
+            busy_retry_delay: Duration::from_millis(40),
+            max_defer_window: Duration::from_secs(5),
+            pack_backlog_high_water_bytes: 16 * 1024 * 1024,
+            lifecycle_prune_interval: Duration::from_millis(60),
+        });
+        // Let startup settle into idle with next_lifecycle_prune_at armed.
+        tokio::time::sleep(Duration::from_millis(40)).await;
+
+        // Seed an expired operation, then hold a foreground write permit across the
+        // lifecycle deadline so the collector wakes while foreground is busy.
+        fixture
+            .log
+            .connection
+            .run(|conn| {
+                conn.execute(
+                    "INSERT INTO application_operation_contracts(digest, contract_json, contract_encoding)
+                     VALUES ('d1', CAST('{}' AS BLOB), 0)",
+                    [],
+                )?;
+                let expired_ts = crate::applications::lifecycle::now_millis()?
+                    .saturating_sub(crate::applications::lifecycle::OPERATION_RETENTION_MS + 60_000)
+                    as i64;
+                conn.execute(
+                    r#"INSERT INTO application_operations(
+                         deployment, namespace, operation, source_revision,
+                         request_json, request_encoding, outcome_content_id,
+                         outcome_json, cleanup_json, contract_digest, settled_at
+                     ) VALUES ('dep', '["ns"]', 'busy-op', 1, CAST('{}' AS BLOB), 0, NULL,
+                               '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1', ?1)"#,
+                    [expired_ts],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let busy_permit = fixture.log.connection.acquire_write_permit_for_test().await;
+        // Wait past lifecycle_prune_interval while foreground stays busy: the row must
+        // stay deferred (not force-pruned) and the loop must not starve the runtime.
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        let ops_while_busy: i64 = fixture
+            .log
+            .connection
+            .read(|conn| {
+                Ok(
+                    conn.query_row("SELECT COUNT(*) FROM application_operations", [], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(ops_while_busy, 1);
+
+        // Once foreground releases, the due lifecycle prune must complete promptly.
+        drop(busy_permit);
+        assert!(
+            wait_until(Duration::from_secs(3), || async {
+                fixture
+                    .log
+                    .connection
+                    .read(|conn| {
+                        let count: i64 = conn.query_row(
+                            "SELECT COUNT(*) FROM application_operations",
+                            [],
+                            |r| r.get(0),
+                        )?;
+                        Ok(count)
+                    })
+                    .await
+                    .unwrap()
+                    == 0
+            })
+            .await,
+            "deferred lifecycle prune must drain once foreground becomes idle"
+        );
+
+        fixture.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn lifecycle_prune_pass_does_not_rescan_pinned_prefix_after_final_deleting_batch() {
+        let fixture = CollectorFixture::open().await;
+        let pinned_count = 2_098usize;
+        let expired_ts = crate::applications::lifecycle::now_millis()
+            .unwrap()
+            .saturating_sub(crate::applications::lifecycle::OPERATION_RETENTION_MS + 60_000)
+            as i64;
+
+        fixture
+            .log
+            .connection
+            .run(move |conn| {
+                conn.execute_batch(
+                    "CREATE TABLE agent_archive_operation_pins (
+                         namespace_id INTEGER NOT NULL,
+                         deployment TEXT NOT NULL,
+                         namespace TEXT NOT NULL,
+                         operation TEXT NOT NULL,
+                         PRIMARY KEY (namespace_id, deployment, namespace, operation)
+                     );
+                     CREATE INDEX agent_archive_operation_pins_key
+                     ON agent_archive_operation_pins(deployment, namespace, operation);
+                     INSERT INTO application_operation_contracts(digest, contract_json, contract_encoding)
+                     VALUES ('d1', CAST('{}' AS BLOB), 0);",
+                )?;
+                let tx = conn.transaction()?;
+                for i in 0..pinned_count {
+                    let op = format!("pinned-{i:05}");
+                    tx.execute(
+                        r#"INSERT INTO application_operations(
+                             deployment, namespace, operation, source_revision,
+                             request_json, request_encoding, outcome_content_id,
+                             outcome_json, cleanup_json, contract_digest, settled_at
+                         ) VALUES ('dep', '["ns"]', ?1, 1, CAST('{}' AS BLOB), 0, NULL,
+                                   '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1', ?2)"#,
+                        rusqlite::params![&op, expired_ts],
+                    )?;
+                    tx.execute(
+                        r#"INSERT INTO agent_archive_operation_pins(namespace_id, deployment, namespace, operation)
+                         VALUES (1, 'dep', '["ns"]', ?1)"#,
+                        [&op],
+                    )?;
+                }
+                for i in 0..5usize {
+                    let op = format!("tail-unpinned-{i}");
+                    tx.execute(
+                        r#"INSERT INTO application_operations(
+                             deployment, namespace, operation, source_revision,
+                             request_json, request_encoding, outcome_content_id,
+                             outcome_json, cleanup_json, contract_digest, settled_at
+                         ) VALUES ('dep', '["ns"]', ?1, 1, CAST('{}' AS BLOB), 0, NULL,
+                                   '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1', ?2)"#,
+                        rusqlite::params![&op, expired_ts + 1],
+                    )?;
+                }
+                tx.commit()?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let compact_lock = tokio::sync::Mutex::new(());
+        let stop = CancellationToken::new();
+        let mut try_vacuum = false;
+        let mut backlog = PackBacklogEstimate::default();
+        let mut lifecycle_prune_due = true;
+        let mut lifecycle_prune_cursor =
+            crate::applications::lifecycle::LifecyclePruneCursor::default();
+        let mut next_lifecycle_prune_at = None;
+        let interval = Duration::from_secs(600);
+
+        // Step 1: bounded inspection stops inside the pinned prefix (has_more = true).
+        let more1 = run_background_step(
+            &fixture.log,
+            &compact_lock,
+            &stop,
+            &mut try_vacuum,
+            &mut backlog,
+            &mut lifecycle_prune_due,
+            &mut lifecycle_prune_cursor,
+            &mut next_lifecycle_prune_at,
+            interval,
+            run_incremental_vacuum,
+        )
+        .await
+        .unwrap();
+        assert!(more1);
+        assert!(lifecycle_prune_due);
+        assert!(lifecycle_prune_cursor.is_active());
+        assert!(next_lifecycle_prune_at.is_none());
+
+        // Step 2: crosses remaining pinned rows, deletes all 5 tail unpinned ops, hits
+        // !report.has_more -> must consume lifecycle_prune_due and schedule the next
+        // cooldown immediately even though deleted > 0 returns Ok(true) for vacuum/pack.
+        let more2 = run_background_step(
+            &fixture.log,
+            &compact_lock,
+            &stop,
+            &mut try_vacuum,
+            &mut backlog,
+            &mut lifecycle_prune_due,
+            &mut lifecycle_prune_cursor,
+            &mut next_lifecycle_prune_at,
+            interval,
+            run_incremental_vacuum,
+        )
+        .await
+        .unwrap();
+        assert!(more2);
+        assert!(try_vacuum);
+        assert!(
+            !lifecycle_prune_due,
+            "final deleting batch with !has_more must consume lifecycle_prune_due"
+        );
+        assert_eq!(
+            lifecycle_prune_cursor,
+            crate::applications::lifecycle::LifecyclePruneCursor::default()
+        );
+        assert!(
+            next_lifecycle_prune_at
+                .is_some_and(|at| at > Instant::now() + Duration::from_secs(300)),
+            "final deleting batch with !has_more must schedule next lifecycle cooldown"
+        );
+
+        let remaining: i64 = fixture
+            .log
+            .connection
+            .read(|conn| {
+                Ok(
+                    conn.query_row("SELECT COUNT(*) FROM application_operations", [], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
+            .await
+            .unwrap();
+        assert_eq!(remaining as usize, pinned_count);
+
+        // Insert another expired op now and run step 3: because the pass already closed
+        // and cooldown is active, step 3 must NOT re-enter lifecycle pruning or rescan
+        // the pinned prefix.
+        fixture
+            .log
+            .connection
+            .run(move |conn| {
+                conn.execute(
+                    r#"INSERT INTO application_operations(
+                         deployment, namespace, operation, source_revision,
+                         request_json, request_encoding, outcome_content_id,
+                         outcome_json, cleanup_json, contract_digest, settled_at
+                     ) VALUES ('dep', '["ns"]', 'post-pass-op', 1, CAST('{}' AS BLOB), 0, NULL,
+                               '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1', ?1)"#,
+                    [expired_ts + 2],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let _ = run_background_step(
+            &fixture.log,
+            &compact_lock,
+            &stop,
+            &mut try_vacuum,
+            &mut backlog,
+            &mut lifecycle_prune_due,
+            &mut lifecycle_prune_cursor,
+            &mut next_lifecycle_prune_at,
+            interval,
+            run_incremental_vacuum,
+        )
+        .await
+        .unwrap();
+        let post_pass_present: bool = fixture
+            .log
+            .connection
+            .read(|conn| {
+                Ok(conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM application_operations WHERE operation = 'post-pass-op')",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert!(
+            post_pass_present,
+            "step after completed pass must not re-run lifecycle prune before cooldown"
+        );
     }
 }

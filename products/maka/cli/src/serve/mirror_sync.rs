@@ -46,13 +46,14 @@ use maka_remote_transport::maka_server::{
     MakaServerClient, MirrorActivity, MirrorApproval, MirrorApprovals, MirrorDelta, MirrorProject,
     MirrorPush, MirrorPushed, MirrorSession, MirrorSessionKind, MirrorSyncPolicy,
 };
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{sync::watch, time::Instant};
@@ -64,8 +65,10 @@ const PROJECT_REFRESH: Duration = Duration::from_secs(30);
 const SESSION_RETRY_BASE: Duration = Duration::from_secs(20);
 const SESSION_RETRY_MAX: Duration = Duration::from_secs(300);
 const CHECKPOINT_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
-const CHECKPOINT_FILE: &str = "mirror-sync-checkpoint.json";
+const CHECKPOINT_DB_FILE: &str = "mirror-sync-checkpoint.sqlite";
+const LEGACY_CHECKPOINT_JSON_FILE: &str = "mirror-sync-checkpoint.json";
 const CHECKPOINT_VERSION: u32 = 3;
+const CHECKPOINT_JOURNAL_SIZE_LIMIT: i64 = 4 * 1024 * 1024;
 const ENDPOINT: &str = maka_agent_api::EXPORT;
 
 #[derive(Default, PartialEq, Eq, Deserialize)]
@@ -99,9 +102,10 @@ impl Settings {
     }
 }
 
+/// Legacy JSON format decoded solely during one-shot startup migration into SQLite.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MirrorSyncCheckpoint {
+struct LegacyMirrorSyncCheckpointJson {
     version: u32,
     server_key: String,
     cursor: Uuid,
@@ -109,66 +113,419 @@ struct MirrorSyncCheckpoint {
     sessions: BTreeMap<String, Option<KnownSession>>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct MirrorSyncCheckpointRef<'a> {
-    version: u32,
-    server_key: &'a str,
+struct LoadedCheckpoint {
     cursor: Uuid,
-    projects: BTreeMap<&'a str, Option<&'a MirrorProject>>,
-    sessions: BTreeMap<&'a str, Option<&'a KnownSession>>,
+    projects: BTreeMap<String, Option<Arc<MirrorProject>>>,
+    sessions: BTreeMap<String, Option<Arc<KnownSession>>>,
 }
 
 struct CheckpointStore {
     root: Arc<RootOwner>,
-    path: PathBuf,
+    db_path: PathBuf,
+    legacy_json_path: PathBuf,
     server_key: String,
+    conn: Arc<Mutex<Option<Connection>>>,
     persisted_cursor: Option<Uuid>,
     last_persisted: Option<Instant>,
+    persisted_projects: BTreeMap<String, Option<Arc<MirrorProject>>>,
+    persisted_sessions: BTreeMap<String, Option<Arc<KnownSession>>>,
+    known_clean_and_retired: bool,
 }
 
 enum CheckpointLoad {
     Missing,
     Loaded {
-        checkpoint: MirrorSyncCheckpoint,
+        version: u32,
+        server_key: String,
+        checkpoint: LoadedCheckpoint,
         trimmed: bool,
     },
     Corrupt(String),
     Io(io::Error),
 }
 
+fn option_arc_ptr_eq<T>(a: Option<&Arc<T>>, b: Option<&Arc<T>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => Arc::ptr_eq(x, y),
+        _ => false,
+    }
+}
+
+fn open_checkpoint_db(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    let tables: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+        [],
+        |row| row.get(0),
+    )?;
+    if tables == 0 {
+        conn.execute_batch("PRAGMA auto_vacuum = INCREMENTAL;")?;
+    }
+    conn.execute_batch(&format!(
+        "PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;
+         PRAGMA journal_size_limit = {CHECKPOINT_JOURNAL_SIZE_LIMIT};
+         PRAGMA wal_autocheckpoint = 256;
+         CREATE TABLE IF NOT EXISTS mirror_sync_meta (
+             singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+             version INTEGER NOT NULL,
+             server_key TEXT NOT NULL,
+             cursor TEXT NOT NULL
+         ) STRICT;
+         CREATE TABLE IF NOT EXISTS mirror_sync_projects (
+             project_id TEXT PRIMARY KEY NOT NULL,
+             payload_json TEXT
+         ) STRICT;
+         CREATE TABLE IF NOT EXISTS mirror_sync_sessions (
+             session_id TEXT PRIMARY KEY NOT NULL,
+             payload_json TEXT
+         ) STRICT;
+         CREATE TABLE IF NOT EXISTS mirror_sync_state (
+             key TEXT PRIMARY KEY NOT NULL,
+             value TEXT NOT NULL
+         ) STRICT;"
+    ))?;
+    Ok(conn)
+}
+
+fn mark_legacy_json_retired(conn: &mut Connection) -> io::Result<()> {
+    conn.execute_batch("PRAGMA synchronous = FULL;")
+        .map_err(io::Error::other)?;
+    let res: io::Result<()> = (|| {
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(io::Error::other)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO mirror_sync_state(key, value) VALUES ('legacy_json_retired', '1')",
+            [],
+        )
+        .map_err(io::Error::other)?;
+        tx.commit().map_err(io::Error::other)?;
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(io::Error::other)?;
+        Ok(())
+    })();
+    let _ = conn.execute_batch("PRAGMA synchronous = NORMAL;");
+    res
+}
+
+fn clear_checkpoint_db(conn: &mut Connection) -> rusqlite::Result<bool> {
+    // Pure read-only precheck: when all checkpoint tables are already empty and
+    // legacy_json_retired is set, return immediately with ZERO SQLite writes and
+    // ZERO incremental_vacuum so disabled mirror ticks do not write every 2 seconds.
+    let has_rows: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM mirror_sync_meta)
+             OR EXISTS(SELECT 1 FROM mirror_sync_projects)
+             OR EXISTS(SELECT 1 FROM mirror_sync_sessions)",
+        [],
+        |row| row.get(0),
+    )?;
+    let retired: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM mirror_sync_state WHERE key = 'legacy_json_retired' AND value = '1')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_rows && retired {
+        return Ok(false);
+    }
+
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if has_rows {
+        tx.execute_batch(
+            "DELETE FROM mirror_sync_meta;
+             DELETE FROM mirror_sync_projects;
+             DELETE FROM mirror_sync_sessions;",
+        )?;
+    }
+    if !retired {
+        tx.execute(
+            "INSERT OR REPLACE INTO mirror_sync_state(key, value) VALUES ('legacy_json_retired', '1')",
+            [],
+        )?;
+    }
+    tx.commit()?;
+    if has_rows {
+        let _ = conn.execute_batch("PRAGMA incremental_vacuum;");
+    }
+    Ok(true)
+}
+
+fn remove_legacy_json(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    }
+    #[cfg(unix)]
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::File::open(dir).and_then(|d| d.sync_all());
+    }
+    Ok(())
+}
+
+/// One-shot migration from legacy `mirror-sync-checkpoint.json` into SQLite.
+/// Atomically commits all rows into SQLite and deletes the legacy JSON file so
+/// runtime code never reads or writes JSON again.
+fn migrate_legacy_json_if_present(
+    conn: &mut Connection,
+    legacy_path: &Path,
+    expected_server_key: &str,
+    fallback_server_urls: &[String],
+) -> io::Result<()> {
+    let bytes = match std::fs::read(legacy_path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    // Legacy JSON retirement is persisted independently of mirror_sync_meta so
+    // clear(), disable/no_mirror, or a previous successful migration whose JSON unlink
+    // failed transiently can NEVER re-import a stale legacy JSON file on restart.
+    let already_retired: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM mirror_sync_state WHERE key = 'legacy_json_retired' AND value = '1')
+                 OR EXISTS(SELECT 1 FROM mirror_sync_meta WHERE singleton = 1)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(io::Error::other)?;
+    if already_retired {
+        remove_legacy_json(legacy_path)?;
+        return Ok(());
+    }
+    match serde_json::from_slice::<LegacyMirrorSyncCheckpointJson>(&bytes) {
+        Ok(mut legacy)
+            if legacy.version == CHECKPOINT_VERSION
+                && (legacy.server_key == expected_server_key
+                    || fallback_server_urls
+                        .iter()
+                        .any(|url| url == &legacy.server_key)) =>
+        {
+            for known in legacy.sessions.values_mut().flatten() {
+                if let Some(HistoryState::Agent(history)) = known.history.as_mut() {
+                    history.trim_to_anchors();
+                }
+            }
+            // Enforce full fsync durability before deleting the source JSON file so
+            // power loss cannot lose both the JSON and the SQLite WAL commit.
+            conn.execute_batch("PRAGMA synchronous = FULL;")
+                .map_err(io::Error::other)?;
+            let commit_result: io::Result<()> = (|| {
+                let tx = conn
+                    .transaction_with_behavior(TransactionBehavior::Immediate)
+                    .map_err(io::Error::other)?;
+                tx.execute_batch(
+                    "DELETE FROM mirror_sync_meta;
+                     DELETE FROM mirror_sync_projects;
+                     DELETE FROM mirror_sync_sessions;",
+                )
+                .map_err(io::Error::other)?;
+                tx.execute(
+                    "INSERT INTO mirror_sync_meta(singleton, version, server_key, cursor)
+                     VALUES (1, ?1, ?2, ?3)",
+                    params![
+                        i64::from(legacy.version),
+                        expected_server_key,
+                        legacy.cursor.to_string(),
+                    ],
+                )
+                .map_err(io::Error::other)?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO mirror_sync_state(key, value) VALUES ('legacy_json_retired', '1')",
+                    [],
+                )
+                .map_err(io::Error::other)?;
+                {
+                    let mut stmt = tx
+                        .prepare(
+                            "INSERT INTO mirror_sync_projects(project_id, payload_json)
+                             VALUES (?1, ?2)",
+                        )
+                        .map_err(io::Error::other)?;
+                    for (id, project) in &legacy.projects {
+                        let payload = project
+                            .as_ref()
+                            .map(serde_json::to_string)
+                            .transpose()
+                            .map_err(io::Error::other)?;
+                        stmt.execute(params![id, payload])
+                            .map_err(io::Error::other)?;
+                    }
+                }
+                {
+                    let mut stmt = tx
+                        .prepare(
+                            "INSERT INTO mirror_sync_sessions(session_id, payload_json)
+                             VALUES (?1, ?2)",
+                        )
+                        .map_err(io::Error::other)?;
+                    for (id, session) in &legacy.sessions {
+                        let payload = session
+                            .as_ref()
+                            .map(serde_json::to_string)
+                            .transpose()
+                            .map_err(io::Error::other)?;
+                        stmt.execute(params![id, payload])
+                            .map_err(io::Error::other)?;
+                    }
+                }
+                tx.commit().map_err(io::Error::other)?;
+                conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+                    .map_err(io::Error::other)?;
+                Ok(())
+            })();
+            let _ = conn.execute_batch("PRAGMA synchronous = NORMAL;");
+            commit_result?;
+            remove_legacy_json(legacy_path)?;
+        }
+        Ok(_) => {
+            log::debug!(
+                "discarding legacy mirror sync JSON checkpoint with mismatched version or server"
+            );
+            mark_legacy_json_retired(conn)?;
+            remove_legacy_json(legacy_path)?;
+        }
+        Err(error) => {
+            log::debug!("discarding corrupt legacy mirror sync JSON checkpoint: {error}");
+            mark_legacy_json_retired(conn)?;
+            remove_legacy_json(legacy_path)?;
+        }
+    }
+    Ok(())
+}
+
 impl CheckpointStore {
     fn new(root: Arc<RootOwner>, server_key: String) -> Self {
-        let path = root.canonical_path().join(CHECKPOINT_FILE);
+        let dir = root.canonical_path();
         Self {
+            db_path: dir.join(CHECKPOINT_DB_FILE),
+            legacy_json_path: dir.join(LEGACY_CHECKPOINT_JSON_FILE),
             root,
-            path,
             server_key,
+            conn: Arc::new(Mutex::new(None)),
             persisted_cursor: None,
             last_persisted: None,
+            persisted_projects: BTreeMap::new(),
+            persisted_sessions: BTreeMap::new(),
+            known_clean_and_retired: false,
         }
     }
 
-    async fn load(&mut self, membership: &Membership) -> Option<MirrorSyncCheckpoint> {
-        let path = self.path.clone();
-        let outcome = match tokio::task::spawn_blocking(move || match std::fs::read(&path) {
-            Ok(bytes) => match serde_json::from_slice::<MirrorSyncCheckpoint>(&bytes) {
-                Ok(mut checkpoint) => {
-                    let mut trimmed = false;
-                    for known in checkpoint.sessions.values_mut().flatten() {
-                        if let Some(HistoryState::Agent(history)) = known.history.as_mut() {
-                            trimmed |= history.trim_to_anchors();
-                        }
-                    }
-                    CheckpointLoad::Loaded {
-                        checkpoint,
-                        trimmed,
-                    }
+    async fn load(&mut self, membership: &Membership) -> Option<LoadedCheckpoint> {
+        self.known_clean_and_retired = false;
+        let root = self.root.clone();
+        let db_path = self.db_path.clone();
+        let legacy_path = self.legacy_json_path.clone();
+        let expected_server_key = self.server_key.clone();
+        let fallback_urls: Vec<String> = if membership.config_sync_key.is_none() {
+            membership.server_urls.clone()
+        } else {
+            Vec::new()
+        };
+        let conn_slot = self.conn.clone();
+        let outcome = match tokio::task::spawn_blocking(move || {
+            if let Err(error) = root.validate_current() {
+                return CheckpointLoad::Io(error);
+            }
+            let mut guard = conn_slot.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.is_none() {
+                match open_checkpoint_db(&db_path) {
+                    Ok(conn) => *guard = Some(conn),
+                    Err(error) => return CheckpointLoad::Corrupt(error.to_string()),
                 }
-                Err(error) => CheckpointLoad::Corrupt(error.to_string()),
-            },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => CheckpointLoad::Missing,
-            Err(error) => CheckpointLoad::Io(error),
+            }
+            let conn = guard.as_mut().expect("checkpoint db opened");
+            if let Err(error) = migrate_legacy_json_if_present(
+                conn,
+                &legacy_path,
+                &expected_server_key,
+                &fallback_urls,
+            ) {
+                log::warn!("failed to migrate legacy mirror sync JSON checkpoint: {error}");
+            }
+
+            let meta: Option<(i64, String, String)> = match conn
+                .query_row(
+                    "SELECT version, server_key, cursor FROM mirror_sync_meta WHERE singleton = 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()
+            {
+                Ok(meta) => meta,
+                Err(error) => return CheckpointLoad::Corrupt(error.to_string()),
+            };
+            let Some((version_i64, server_key, cursor_str)) = meta else {
+                return CheckpointLoad::Missing;
+            };
+            let Ok(version) = u32::try_from(version_i64) else {
+                return CheckpointLoad::Corrupt("invalid checkpoint version".into());
+            };
+            let Ok(cursor) = Uuid::parse_str(&cursor_str) else {
+                return CheckpointLoad::Corrupt("invalid checkpoint cursor uuid".into());
+            };
+
+            let mut projects = BTreeMap::new();
+            let projects_res = (|| -> Result<(), String> {
+                let mut stmt = conn
+                    .prepare("SELECT project_id, payload_json FROM mirror_sync_projects")
+                    .map_err(|e| e.to_string())?;
+                let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+                while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+                    let id: String = row.get(0).map_err(|e| e.to_string())?;
+                    let payload: Option<String> = row.get(1).map_err(|e| e.to_string())?;
+                    let parsed = payload
+                        .map(|raw| serde_json::from_str::<MirrorProject>(&raw).map(Arc::new))
+                        .transpose()
+                        .map_err(|e| e.to_string())?;
+                    projects.insert(id, parsed);
+                }
+                Ok(())
+            })();
+            if let Err(error) = projects_res {
+                return CheckpointLoad::Corrupt(error);
+            }
+
+            let mut sessions = BTreeMap::new();
+            let mut trimmed = false;
+            let sessions_res = (|| -> Result<(), String> {
+                let mut stmt = conn
+                    .prepare("SELECT session_id, payload_json FROM mirror_sync_sessions")
+                    .map_err(|e| e.to_string())?;
+                let mut rows = stmt.query([]).map_err(|e| e.to_string())?;
+                while let Some(row) = rows.next().map_err(|e| e.to_string())? {
+                    let id: String = row.get(0).map_err(|e| e.to_string())?;
+                    let payload: Option<String> = row.get(1).map_err(|e| e.to_string())?;
+                    let parsed = match payload {
+                        Some(raw) => {
+                            let mut known: KnownSession =
+                                serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+                            if let Some(HistoryState::Agent(history)) = known.history.as_mut() {
+                                trimmed |= history.trim_to_anchors();
+                            }
+                            Some(Arc::new(known))
+                        }
+                        None => None,
+                    };
+                    sessions.insert(id, parsed);
+                }
+                Ok(())
+            })();
+            if let Err(error) = sessions_res {
+                return CheckpointLoad::Corrupt(error);
+            }
+
+            CheckpointLoad::Loaded {
+                version,
+                server_key,
+                checkpoint: LoadedCheckpoint {
+                    cursor,
+                    projects,
+                    sessions,
+                },
+                trimmed,
+            }
         })
         .await
         {
@@ -178,6 +535,7 @@ impl CheckpointStore {
                 return None;
             }
         };
+
         match outcome {
             CheckpointLoad::Missing => None,
             CheckpointLoad::Io(error) => {
@@ -185,19 +543,28 @@ impl CheckpointStore {
                 None
             }
             CheckpointLoad::Loaded {
+                version,
+                server_key,
                 checkpoint,
                 trimmed,
-            } if checkpoint.version == CHECKPOINT_VERSION
-                && (checkpoint.server_key == self.server_key
+            } if version == CHECKPOINT_VERSION
+                && (server_key == self.server_key
                     || (membership.config_sync_key.is_none()
-                        && membership
-                            .server_urls
-                            .iter()
-                            .any(|url| url == &checkpoint.server_key))) =>
+                        && membership.server_urls.iter().any(|url| url == &server_key))) =>
             {
                 if !trimmed {
                     self.persisted_cursor = Some(checkpoint.cursor);
                     self.last_persisted = Some(Instant::now());
+                    self.persisted_projects = checkpoint
+                        .projects
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.as_ref().map(Arc::clone)))
+                        .collect();
+                    self.persisted_sessions = checkpoint
+                        .sessions
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.as_ref().map(Arc::clone)))
+                        .collect();
                 }
                 Some(checkpoint)
             }
@@ -234,89 +601,267 @@ impl CheckpointStore {
         {
             return;
         }
-        let projects_snap: Vec<(String, Option<Arc<MirrorProject>>)> = projects
-            .iter()
-            .map(|(id, project)| (id.clone(), project.as_ref().map(Arc::clone)))
+
+        let mut upserted_projects: Vec<(String, Option<Arc<MirrorProject>>)> = Vec::new();
+        for (id, project) in projects {
+            let prev = self.persisted_projects.get(id);
+            let unchanged =
+                prev.is_some_and(|prev_opt| option_arc_ptr_eq(prev_opt.as_ref(), project.as_ref()));
+            if !unchanged {
+                upserted_projects.push((id.clone(), project.as_ref().map(Arc::clone)));
+            }
+        }
+        let deleted_projects: Vec<String> = self
+            .persisted_projects
+            .keys()
+            .filter(|id| !projects.contains_key(*id))
+            .cloned()
             .collect();
-        let sessions_snap: Vec<(String, Option<Arc<KnownSession>>)> = sessions
-            .iter()
-            .map(|(id, session)| (id.clone(), session.as_ref().map(Arc::clone)))
+
+        let mut upserted_sessions: Vec<(String, Option<Arc<KnownSession>>)> = Vec::new();
+        for (id, session) in sessions {
+            let prev = self.persisted_sessions.get(id);
+            let unchanged =
+                prev.is_some_and(|prev_opt| option_arc_ptr_eq(prev_opt.as_ref(), session.as_ref()));
+            if !unchanged {
+                upserted_sessions.push((id.clone(), session.as_ref().map(Arc::clone)));
+            }
+        }
+        let deleted_sessions: Vec<String> = self
+            .persisted_sessions
+            .keys()
+            .filter(|id| !sessions.contains_key(*id))
+            .cloned()
             .collect();
-        if let Err(error) = write_checkpoint_atomic(
+
+        let upserted_projects_commit = upserted_projects.clone();
+        let deleted_projects_commit = deleted_projects.clone();
+        let upserted_sessions_commit = upserted_sessions.clone();
+        let deleted_sessions_commit = deleted_sessions.clone();
+
+        if let Err(error) = write_checkpoint_delta(
             self.root.clone(),
-            self.path.clone(),
+            self.db_path.clone(),
+            self.conn.clone(),
             self.server_key.clone(),
             cursor,
-            projects_snap,
-            sessions_snap,
+            upserted_projects,
+            deleted_projects,
+            upserted_sessions,
+            deleted_sessions,
         )
         .await
         {
             log::warn!("failed to persist derived mirror sync checkpoint: {error}");
             return;
         }
+        for id in deleted_projects_commit {
+            self.persisted_projects.remove(&id);
+        }
+        for (id, project) in upserted_projects_commit {
+            self.persisted_projects.insert(id, project);
+        }
+        for id in deleted_sessions_commit {
+            self.persisted_sessions.remove(&id);
+        }
+        for (id, session) in upserted_sessions_commit {
+            self.persisted_sessions.insert(id, session);
+        }
         self.persisted_cursor = Some(cursor);
         self.last_persisted = Some(Instant::now());
+        self.known_clean_and_retired = false;
+    }
+
+    /// Permanently retire any legacy JSON checkpoint file even when mirror sync is
+    /// disabled (`membership.no_mirror`) so re-enabling later cannot revive stale JSON.
+    async fn retire_legacy_json(&mut self) {
+        let root = self.root.clone();
+        let db_path = self.db_path.clone();
+        let legacy_path = self.legacy_json_path.clone();
+        let conn_slot = self.conn.clone();
+        let result = tokio::task::spawn_blocking(move || -> io::Result<()> {
+            root.validate_current()?;
+            if !legacy_path.exists() {
+                return Ok(());
+            }
+            let mut guard = conn_slot.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.is_none() {
+                *guard = Some(open_checkpoint_db(&db_path).map_err(io::Error::other)?);
+            }
+            if let Some(conn) = guard.as_mut() {
+                mark_legacy_json_retired(conn)?;
+            }
+            remove_legacy_json(&legacy_path)?;
+            Ok(())
+        })
+        .await;
+        if let Err(error) = result.map_err(io::Error::other).and_then(|inner| inner) {
+            log::warn!("failed to retire legacy mirror sync JSON checkpoint: {error}");
+        }
     }
 
     async fn clear(&mut self) {
         self.persisted_cursor = None;
         self.last_persisted = None;
-        if let Err(error) = remove_checkpoint_atomic(self.root.clone(), self.path.clone()).await {
-            log::debug!("failed to clear derived mirror sync checkpoint: {error}");
+        self.persisted_projects.clear();
+        self.persisted_sessions.clear();
+        if self.known_clean_and_retired {
+            return;
+        }
+        let root = self.root.clone();
+        let db_path = self.db_path.clone();
+        let legacy_path = self.legacy_json_path.clone();
+        let conn_slot = self.conn.clone();
+        let result = tokio::task::spawn_blocking(move || -> io::Result<bool> {
+            root.validate_current()?;
+            let legacy_exists = legacy_path.exists();
+            let mut guard = conn_slot.lock().unwrap_or_else(|e| e.into_inner());
+            let cleared_in_place = match guard.as_mut() {
+                Some(conn) => clear_checkpoint_db(conn).is_ok(),
+                None if db_path.exists() || legacy_exists => open_checkpoint_db(&db_path)
+                    .and_then(|mut conn| {
+                        let _ = clear_checkpoint_db(&mut conn)?;
+                        *guard = Some(conn);
+                        Ok(())
+                    })
+                    .is_ok(),
+                None => true,
+            };
+            let mut legacy_removed = true;
+            if legacy_exists && let Err(error) = remove_legacy_json(&legacy_path) {
+                log::warn!("failed to remove legacy mirror sync JSON during clear: {error}");
+                legacy_removed = false;
+            }
+            if !cleared_in_place {
+                *guard = None;
+                for suffix in ["", "-wal", "-shm", "-journal"] {
+                    let mut p = db_path.as_os_str().to_os_string();
+                    p.push(suffix);
+                    let _ = std::fs::remove_file(PathBuf::from(p));
+                }
+                // Only recreate the DB to persist retirement if the legacy JSON file still
+                // could not be unlinked; otherwise keep the corrupt DB file cleanly removed.
+                if legacy_path.exists()
+                    && let Ok(mut conn) = open_checkpoint_db(&db_path)
+                {
+                    let _ = mark_legacy_json_retired(&mut conn);
+                    *guard = Some(conn);
+                }
+            }
+            Ok(cleared_in_place && legacy_removed && !legacy_path.exists())
+        })
+        .await;
+        match result.map_err(io::Error::other).and_then(|inner| inner) {
+            Ok(clean) => self.known_clean_and_retired = clean,
+            Err(error) => {
+                log::debug!("failed to clear derived mirror sync checkpoint: {error}");
+            }
         }
     }
 }
 
-async fn write_checkpoint_atomic(
+#[allow(clippy::too_many_arguments)]
+async fn write_checkpoint_delta(
     root: Arc<RootOwner>,
-    path: PathBuf,
+    db_path: PathBuf,
+    conn_slot: Arc<Mutex<Option<Connection>>>,
     server_key: String,
     cursor: Uuid,
-    projects: Vec<(String, Option<Arc<MirrorProject>>)>,
-    sessions: Vec<(String, Option<Arc<KnownSession>>)>,
+    upserted_projects: Vec<(String, Option<Arc<MirrorProject>>)>,
+    deleted_projects: Vec<String>,
+    upserted_sessions: Vec<(String, Option<Arc<KnownSession>>)>,
+    deleted_sessions: Vec<String>,
 ) -> io::Result<()> {
     tokio::task::spawn_blocking(move || -> io::Result<()> {
         root.validate_current()?;
-        let payload = serde_json::to_vec(&MirrorSyncCheckpointRef {
-            version: CHECKPOINT_VERSION,
-            server_key: &server_key,
-            cursor,
-            projects: projects
-                .iter()
-                .map(|(id, project)| (id.as_str(), project.as_deref()))
-                .collect(),
-            sessions: sessions
-                .iter()
-                .map(|(id, session)| (id.as_str(), session.as_deref()))
-                .collect(),
-        })
-        .map_err(io::Error::other)?;
-        let dir = path.parent().unwrap_or_else(|| root.canonical_path());
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        file.write_all(&payload)?;
-        file.as_file().sync_all()?;
-        file.persist(&path).map_err(|error| error.error)?;
-        #[cfg(unix)]
-        std::fs::File::open(dir)?.sync_all()?;
-        Ok(())
-    })
-    .await
-    .map_err(io::Error::other)?
-}
+        let encoded_projects: Vec<(String, Option<String>)> = upserted_projects
+            .iter()
+            .map(|(id, project)| {
+                let json = project
+                    .as_deref()
+                    .map(serde_json::to_string)
+                    .transpose()
+                    .map_err(io::Error::other)?;
+                Ok((id.clone(), json))
+            })
+            .collect::<io::Result<_>>()?;
+        let encoded_sessions: Vec<(String, Option<String>)> = upserted_sessions
+            .iter()
+            .map(|(id, session)| {
+                let json = session
+                    .as_deref()
+                    .map(serde_json::to_string)
+                    .transpose()
+                    .map_err(io::Error::other)?;
+                Ok((id.clone(), json))
+            })
+            .collect::<io::Result<_>>()?;
 
-async fn remove_checkpoint_atomic(root: Arc<RootOwner>, path: PathBuf) -> io::Result<()> {
-    tokio::task::spawn_blocking(move || -> io::Result<()> {
-        root.validate_current()?;
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error),
+        let mut guard = conn_slot.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            *guard = Some(open_checkpoint_db(&db_path).map_err(io::Error::other)?);
         }
-        #[cfg(unix)]
-        if let Some(dir) = path.parent() {
-            std::fs::File::open(dir)?.sync_all()?;
+        let conn = guard.as_mut().expect("checkpoint db opened");
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(io::Error::other)?;
+        tx.execute(
+            "INSERT INTO mirror_sync_meta(singleton, version, server_key, cursor)
+             VALUES (1, ?1, ?2, ?3)
+             ON CONFLICT(singleton) DO UPDATE SET
+                 version = excluded.version,
+                 server_key = excluded.server_key,
+                 cursor = excluded.cursor",
+            params![
+                i64::from(CHECKPOINT_VERSION),
+                server_key,
+                cursor.to_string()
+            ],
+        )
+        .map_err(io::Error::other)?;
+        if !deleted_projects.is_empty() {
+            let mut stmt = tx
+                .prepare_cached("DELETE FROM mirror_sync_projects WHERE project_id = ?1")
+                .map_err(io::Error::other)?;
+            for id in &deleted_projects {
+                stmt.execute([id]).map_err(io::Error::other)?;
+            }
         }
+        if !encoded_projects.is_empty() {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO mirror_sync_projects(project_id, payload_json)
+                     VALUES (?1, ?2)
+                     ON CONFLICT(project_id) DO UPDATE SET payload_json = excluded.payload_json",
+                )
+                .map_err(io::Error::other)?;
+            for (id, payload) in &encoded_projects {
+                stmt.execute(params![id, payload])
+                    .map_err(io::Error::other)?;
+            }
+        }
+        if !deleted_sessions.is_empty() {
+            let mut stmt = tx
+                .prepare_cached("DELETE FROM mirror_sync_sessions WHERE session_id = ?1")
+                .map_err(io::Error::other)?;
+            for id in &deleted_sessions {
+                stmt.execute([id]).map_err(io::Error::other)?;
+            }
+        }
+        if !encoded_sessions.is_empty() {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO mirror_sync_sessions(session_id, payload_json)
+                     VALUES (?1, ?2)
+                     ON CONFLICT(session_id) DO UPDATE SET payload_json = excluded.payload_json",
+                )
+                .map_err(io::Error::other)?;
+            for (id, payload) in &encoded_sessions {
+                stmt.execute(params![id, payload])
+                    .map_err(io::Error::other)?;
+            }
+        }
+        tx.commit().map_err(io::Error::other)?;
         Ok(())
     })
     .await
@@ -341,6 +886,7 @@ pub(super) async fn run(
         .to_owned();
     let mut checkpoint_store = CheckpointStore::new(root, server_key);
     let hydrated = if membership.no_mirror {
+        checkpoint_store.retire_legacy_json().await;
         None
     } else {
         checkpoint_store.load(membership).await
@@ -348,16 +894,8 @@ pub(super) async fn run(
     let (cursor, projects, sessions) = match hydrated {
         Some(checkpoint) => (
             Some(checkpoint.cursor),
-            checkpoint
-                .projects
-                .into_iter()
-                .map(|(id, project)| (id, project.map(Arc::new)))
-                .collect(),
-            checkpoint
-                .sessions
-                .into_iter()
-                .map(|(id, session)| (id, session.map(Arc::new)))
-                .collect(),
+            checkpoint.projects,
+            checkpoint.sessions,
         ),
         None => (None, BTreeMap::new(), BTreeMap::new()),
     };
@@ -1554,7 +2092,8 @@ mod tests {
             .save(Some(cursor), &projects_arc, &sessions_arc, false)
             .await;
         assert_eq!(store.persisted_cursor, Some(cursor));
-        assert!(store.path.exists());
+        assert!(store.db_path.exists());
+        assert!(!store.legacy_json_path.exists());
 
         // Immediate non-forced save within CHECKPOINT_FLUSH_INTERVAL is coalesced.
         let cursor2 = Uuid::new_v4();
@@ -1575,8 +2114,8 @@ mod tests {
             .await
             .expect("expected valid checkpoint");
         assert_eq!(cp.cursor, cursor2);
-        assert_eq!(cp.projects, projects);
-        assert_eq!(cp.sessions, sessions);
+        assert_eq!(cp.projects, projects_arc);
+        assert_eq!(cp.sessions, sessions_arc);
         assert_eq!(reloaded.persisted_cursor, Some(cursor2));
 
         // Oversized legacy checkpoints (>2 anchors) are trimmed on load and flushed on next save.
@@ -1613,24 +2152,36 @@ mod tests {
             history.checkpoints.keys().copied().collect::<Vec<_>>(),
             vec![19, 42]
         );
-        let trimmed_arc = wrap_sessions(&trimmed.sessions);
         trimmed_loader
-            .save(Some(cursor2), &projects_arc, &trimmed_arc, false)
+            .save(Some(cursor2), &projects_arc, &trimmed.sessions, false)
             .await;
         assert_eq!(trimmed_loader.persisted_cursor, Some(cursor2));
 
         let mut other_server = CheckpointStore::new(root.clone(), "https://other.example".into());
         let other_membership = test_membership("https://other.example", None);
         assert!(other_server.load(&other_membership).await.is_none());
-        assert!(!other_server.path.exists());
+        assert!(other_server.load(&other_membership).await.is_none());
 
-        std::fs::write(&store.path, b"{not-valid-json").unwrap();
+        drop((store, reloaded, writer, trimmed_loader, other_server));
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let mut p = root
+                .canonical_path()
+                .join(CHECKPOINT_DB_FILE)
+                .into_os_string();
+            p.push(suffix);
+            let _ = std::fs::remove_file(PathBuf::from(p));
+        }
+        std::fs::write(
+            root.canonical_path().join(CHECKPOINT_DB_FILE),
+            b"{not-valid-sqlite",
+        )
+        .unwrap();
         let mut corrupt = CheckpointStore::new(root.clone(), server_key.clone());
         assert!(corrupt.load(&membership).await.is_none());
-        assert!(!corrupt.path.exists());
+        assert!(!corrupt.db_path.exists());
 
         std::fs::write(
-            &store.path,
+            root.canonical_path().join(LEGACY_CHECKPOINT_JSON_FILE),
             serde_json::to_vec(&serde_json::json!({
                 "version": CHECKPOINT_VERSION + 1,
                 "serverKey": server_key,
@@ -1643,7 +2194,69 @@ mod tests {
         .unwrap();
         let mut wrong_version = CheckpointStore::new(root.clone(), server_key);
         assert!(wrong_version.load(&membership).await.is_none());
-        assert!(!wrong_version.path.exists());
+        assert!(!wrong_version.legacy_json_path.exists());
+    }
+
+    #[tokio::test]
+    async fn clear_on_clean_retired_checkpoint_is_zero_write_noop() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = test_root(temp.path());
+        let server_key = "builtin:/tmp/maka-server".to_owned();
+        let cursor = Uuid::new_v4();
+        let projects_arc = wrap_projects(&BTreeMap::new());
+        let sessions_arc = wrap_sessions(&sample_sessions());
+
+        let mut store = CheckpointStore::new(root.clone(), server_key.clone());
+        store
+            .save(Some(cursor), &projects_arc, &sessions_arc, true)
+            .await;
+
+        // First clear empties tables and marks legacy_json_retired = '1'.
+        store.clear().await;
+        assert!(store.known_clean_and_retired);
+
+        // Open an independent observer connection to watch SQLite PRAGMA data_version
+        // (which increments on every external write transaction) and WAL file length.
+        let observer = Connection::open(&store.db_path).unwrap();
+        let version_before: i64 = observer
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .unwrap();
+        let wal_path = PathBuf::from(format!("{}-wal", store.db_path.display()));
+        let wal_len_before = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+
+        // Repeated clear() on the same CheckpointStore (disabled mirror 2s tick) must
+        // perform ZERO SQLite writes.
+        for _ in 0..5 {
+            store.clear().await;
+        }
+        let version_after_same: i64 = observer
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .unwrap();
+        let wal_len_after_same = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+        assert_eq!(
+            version_after_same, version_before,
+            "repeated clear() on clean retired CheckpointStore must not write to SQLite"
+        );
+        assert_eq!(wal_len_after_same, wal_len_before);
+
+        // A freshly constructed CheckpointStore (e.g. after Host restart while mirror
+        // stays disabled) must also perform ZERO SQLite writes on clear().
+        let mut reopened = CheckpointStore::new(root.clone(), server_key);
+        reopened.clear().await;
+        assert!(reopened.known_clean_and_retired);
+        let version_after_reopen: i64 = observer
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .unwrap();
+        let wal_len_after_reopen = std::fs::metadata(&wal_path).map(|m| m.len()).unwrap_or(0);
+        assert_eq!(
+            version_after_reopen, version_before,
+            "fresh CheckpointStore::clear() on clean retired DB must not write to SQLite"
+        );
+        assert_eq!(wal_len_after_reopen, wal_len_before);
+
+        // Verify direct helper returns Ok(false) (no write performed).
+        let mut raw_conn = open_checkpoint_db(&store.db_path).unwrap();
+        assert!(!clear_checkpoint_db(&mut raw_conn).unwrap());
     }
 
     #[tokio::test]
@@ -2418,5 +3031,127 @@ mod tests {
 
         server_task.abort();
         store.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn checkpoint_migrates_legacy_json_once_and_persists_incrementally() {
+        let dir = tempfile::tempdir().unwrap();
+        let owner = test_root(dir.path());
+        let server_key = "https://mirror.example.test".to_owned();
+        let membership = test_membership(&server_key, Some(server_key.clone()));
+        let cursor1 = Uuid::new_v4();
+        let project_a = MirrorProject {
+            project_id: "proj-a".into(),
+            name: "Alpha".into(),
+            path: Some("/work/alpha".into()),
+            repo_identity: None,
+            updated_at_ms: 1_700_000_000_000,
+        };
+        let mut initial_sessions = sample_sessions();
+        initial_sessions.insert("sess-unknown".into(), None);
+        let legacy_json = serde_json::json!({
+            "version": CHECKPOINT_VERSION,
+            "serverKey": server_key,
+            "cursor": cursor1,
+            "projects": { "proj-a": project_a },
+            "sessions": initial_sessions,
+        });
+        let legacy_path = owner.canonical_path().join(LEGACY_CHECKPOINT_JSON_FILE);
+        std::fs::write(&legacy_path, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        assert!(legacy_path.exists());
+
+        let mut store = CheckpointStore::new(owner.clone(), server_key.clone());
+        let loaded = store.load(&membership).await.expect("migrated checkpoint");
+        assert!(
+            !legacy_path.exists(),
+            "legacy mirror-sync-checkpoint.json must be deleted after one-shot migration"
+        );
+        assert!(owner.canonical_path().join(CHECKPOINT_DB_FILE).exists());
+        assert_eq!(loaded.cursor, cursor1);
+        assert_eq!(loaded.projects.len(), 1);
+        assert!(loaded.sessions.get("agent-1").unwrap().is_some());
+        assert!(loaded.sessions.get("sess-unknown").unwrap().is_none());
+
+        // Incrementally add sess-b and delete sess-unknown, leaving proj-a and agent-1 untouched.
+        let projects = loaded.projects;
+        let mut sessions = loaded.sessions;
+        sessions.remove("sess-unknown");
+        let cloned = sessions
+            .get("agent-1")
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .clone();
+        sessions.insert("sess-b".into(), Some(Arc::new(cloned)));
+        let cursor2 = Uuid::new_v4();
+        store.save(Some(cursor2), &projects, &sessions, true).await;
+        assert!(
+            !legacy_path.exists(),
+            "runtime save must never recreate legacy JSON checkpoint"
+        );
+
+        // Reopen fresh CheckpointStore and verify SQLite state persisted accurately.
+        drop(store);
+        let mut reopened = CheckpointStore::new(owner.clone(), server_key.clone());
+        let loaded2 = reopened
+            .load(&membership)
+            .await
+            .expect("reopened sqlite checkpoint");
+        assert_eq!(loaded2.cursor, cursor2);
+        assert!(loaded2.projects.contains_key("proj-a"));
+        assert!(loaded2.sessions.contains_key("agent-1"));
+        assert!(loaded2.sessions.contains_key("sess-b"));
+        assert!(!loaded2.sessions.contains_key("sess-unknown"));
+
+        // If a stale legacy JSON file reappears / failed to unlink on a prior run,
+        // reopening must delete the stale JSON WITHOUT overwriting newer SQLite state.
+        std::fs::write(&legacy_path, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        assert!(legacy_path.exists());
+        drop(reopened);
+        let mut reopened2 = CheckpointStore::new(owner, server_key);
+        let loaded3 = reopened2
+            .load(&membership)
+            .await
+            .expect("sqlite state must not be overwritten by stale legacy json");
+        assert!(!legacy_path.exists());
+        assert_eq!(loaded3.cursor, cursor2);
+        assert!(loaded3.sessions.contains_key("sess-b"));
+        assert!(!loaded3.sessions.contains_key("sess-unknown"));
+
+        // After clear(), even if a stale legacy JSON file remains/reappears on disk,
+        // reopening MUST stay empty (legacy_json_retired decoupled from mirror_sync_meta)
+        // and clean up the stale JSON file.
+        reopened2.clear().await;
+        std::fs::write(&legacy_path, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        let owner_after_clear = reopened2.root.clone();
+        let key_after_clear = reopened2.server_key.clone();
+        drop(reopened2);
+        let mut after_clear = CheckpointStore::new(owner_after_clear, key_after_clear);
+        assert!(
+            after_clear.load(&membership).await.is_none(),
+            "clear() must permanently retire legacy JSON so restart cannot revive stale state"
+        );
+        assert!(!legacy_path.exists());
+
+        // Disable (no_mirror) path: retire_legacy_json must remove legacy JSON and prevent future import.
+        let temp2 = tempfile::tempdir().unwrap();
+        let ns2 = maka_event_log::root::RootNamespaces {
+            ownership: temp2.path().join("owners"),
+            control: temp2.path().join("control"),
+        };
+        let owner2 = Arc::new(
+            maka_event_log::root::RootOwner::create(&temp2.path().join("root"), &ns2).unwrap(),
+        );
+        let legacy2 = owner2.canonical_path().join(LEGACY_CHECKPOINT_JSON_FILE);
+        std::fs::write(&legacy2, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        let mut disabled_store =
+            CheckpointStore::new(owner2.clone(), after_clear.server_key.clone());
+        disabled_store.retire_legacy_json().await;
+        assert!(!legacy2.exists());
+        // Even if the stale JSON reappears after retirement, a later load when re-enabled ignores it.
+        std::fs::write(&legacy2, serde_json::to_vec(&legacy_json).unwrap()).unwrap();
+        assert!(disabled_store.load(&membership).await.is_none());
+        assert!(!legacy2.exists());
     }
 }

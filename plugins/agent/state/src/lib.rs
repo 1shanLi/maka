@@ -798,6 +798,12 @@ pub const MIGRATIONS: &[maka_event_log::migration::Migration] = &[
         include_str!("../migrations/0131_cold_archive_v2_generation_and_pins.sql"),
     )
     .with_data(cold_archive::migrate_v131),
+    maka_event_log::migration::Migration::sql(
+        133,
+        "index cold-archived operation pins for lifecycle GC protection",
+        include_str!("../migrations/0133_archive_operation_pins.sql"),
+    )
+    .with_data(cold_archive::migrate_v133),
 ];
 
 fn migrate_worker_reports(c: &rusqlite::Connection) -> Result<(), maka_event_log::StoreError> {

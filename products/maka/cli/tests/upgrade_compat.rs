@@ -11330,3 +11330,552 @@ async fn upgrade_cold_archive_v1_through_0115_0129_0131_pins_zero_thaw_and_refre
         root.shutdown().await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn upgrade_s1b_in_place_0132_0133_and_secondary_dbs() {
+    use maka_agent_facts::{
+        durable::{
+            BackendSpec, Budget, Fact, RunId, RunOrigin, RunOwner, RunSpec, SCHEMA_VERSION,
+            Terminal, Trigger, UnixMillis,
+        },
+        execution::{CollaborationMode, ModelBinding},
+        input::{DeliveredMessage, MessageInput, RunInput},
+        language::Language,
+        message::{MessageDisposition, Placement, RootSourceMessage},
+    };
+    use maka_agent_state::{
+        Admission, Change, ContentBlob, DriverDomain, Store,
+        cold_archive::{FreezeOutcome, freeze_session},
+    };
+    use maka_event_log::{RootStore, connection::Query, root::ROOT_DATABASE};
+    use std::sync::Arc;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root_dir = temp.path().join("root");
+    let ns_dirs = RootNamespaces {
+        ownership: temp.path().join("owners"),
+        control: temp.path().join("control"),
+    };
+
+    let full_migrations: Vec<_> = maka_event_log::ROOT_MIGRATIONS
+        .iter()
+        .chain(maka_agent_state::MIGRATIONS)
+        .copied()
+        .collect();
+    let pre_s1b_migrations: Vec<_> = full_migrations
+        .iter()
+        .copied()
+        .filter(|m| m.version <= 131)
+        .collect();
+
+    let dep = Uuid::new_v4().to_string();
+    let ns_a = format!(r#"["{}"]"#, Uuid::new_v4());
+    let ns_b = format!(r#"["{}"]"#, Uuid::new_v4());
+    let consumer_a = format!(r#"["{}"]"#, Uuid::new_v4());
+    let consumer_b = format!(r#"["{}"]"#, Uuid::new_v4());
+    let shared_op = Uuid::new_v4().to_string();
+    let pinned_op = Uuid::new_v4().to_string();
+    let owner: RunOwner = serde_json::from_value(json!({
+        "deployment": Uuid::new_v4(),
+        "namespace": [Uuid::new_v4()]
+    }))
+    .unwrap();
+    let owner_json = serde_json::to_string(&owner).unwrap();
+    let session = "s1b-cold-pin-session".to_owned();
+
+    // 1. Seed a v131 runtime-rust.sqlite with 2,100 terminal ops, same-UUID cross-namespace ops,
+    //    old/recent/orphaned shell_runs, and a v2 cold-archived session holding an operation pin.
+    {
+        let root_owner = RootOwner::create(&root_dir, &ns_dirs).unwrap();
+        let root = Arc::new(
+            RootStore::open(Arc::new(root_owner), &pre_s1b_migrations)
+                .await
+                .unwrap(),
+        );
+        let data = root.data_writer().unwrap();
+        let store = Store::new(data.clone(), DriverDomain::new(data.clone()).unwrap()).unwrap();
+        let empty = ContentBlob::json(&json!({})).unwrap();
+        let input_text = MessageInput::from("s1b archived turn");
+        let msg = RootSourceMessage {
+            message: DeliveredMessage {
+                message_id: format!("m-{}", Uuid::new_v4()),
+                submitted_content_digest: input_text.content_digest().unwrap(),
+                content: input_text.clone(),
+                origin: None,
+            },
+            unprepared_content: input_text,
+            submitted_placement: Placement::CurrentTurn,
+            disposition: MessageDisposition::Steering,
+            submitted_intent: None,
+            from_channel: false,
+        };
+        let input = ContentBlob::json(&RunInput::Message {
+            content: msg.message.content.clone(),
+            request_fingerprint: None,
+            source_messages: vec![msg],
+        })
+        .unwrap();
+        let run = RunId::new();
+        let spec = RunSpec {
+            schema_version: SCHEMA_VERSION,
+            session_id: session.clone(),
+            owner: owner.clone(),
+            turn_id: Uuid::new_v4().to_string(),
+            origin: RunOrigin::Local,
+            trigger: Trigger::Message {
+                message_id: format!("m-{}", Uuid::new_v4()),
+            },
+            workspace: "/tmp".into(),
+            permission_basis: maka_sandbox::workspace::PermissionBasis {
+                boundary_revision: 1,
+                binding: maka_sandbox::workspace::BindingStamp {
+                    id: Uuid::new_v4(),
+                    permission_epoch: 1,
+                },
+            },
+            permission_ceiling: maka_sandbox::Permissions {
+                sandbox: maka_sandbox::Sandbox::Disabled,
+                approval: maka_sandbox::Approval::Never,
+            },
+            host_capabilities: Default::default(),
+            network_approval_ceiling: None,
+            filesystem_approval_ceiling: None,
+            backend: BackendSpec::Model {
+                binding: ModelBinding {
+                    host_root_id: None,
+                    connection_id: "conn-1".into(),
+                    connection_slug: "fixture".into(),
+                    model: "fixture".into(),
+                },
+                descriptor: empty.reference().clone(),
+            },
+            collaboration: CollaborationMode::Agent,
+            language: Language::EN,
+            tool_discovery: false,
+            allowed_tools: None,
+            mcp_revision: None,
+            compaction_prompt: None,
+            memory_projection: None,
+            work_facts_delta: None,
+            memory_admission: Default::default(),
+            automatic_memory_epoch: None,
+            system_prompt: empty.reference().clone(),
+            tool_selection: empty.reference().clone(),
+            input: input.reference().clone(),
+            budget: Budget {
+                tokens: None,
+                retries: 1,
+                deadline: None,
+            },
+            budget_basis: None,
+        };
+        let head = store
+            .admit(Admission::with_identity(
+                run,
+                spec,
+                UnixMillis(1_700_000_000_000),
+                vec![input, empty],
+            ))
+            .await
+            .unwrap()
+            .head;
+        let claim = store.claim(run).await.unwrap();
+        store
+            .append(
+                &claim,
+                head,
+                vec![Change::new(
+                    Fact::RunTerminated {
+                        terminal: Terminal::Completed,
+                        diagnostic: None,
+                    },
+                    UnixMillis(1_700_000_000_500),
+                )],
+                vec![],
+            )
+            .await
+            .unwrap();
+        drop(store);
+        drop(data);
+        root.shutdown().await.unwrap();
+        drop(root);
+
+        let mut c = Connection::open(root_dir.join(ROOT_DATABASE)).unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        maka_event_log::content::register_sql_functions(&c).unwrap();
+        let pinned_ref = format!(
+            r#"{{"source":{{"deployment":"{dep}","revision":1}},"namespace":{ns_a},"operation":"{pinned_op}"}}"#
+        );
+        c.execute(
+            "INSERT INTO agent_operation_pins(run, tool, reference_json) VALUES (?1, 't1', ?2)",
+            rusqlite::params![run.to_string(), &pinned_ref],
+        )
+        .unwrap();
+        c.execute_batch(
+            "INSERT INTO application_operation_contracts(digest, contract_json, contract_encoding)
+             VALUES ('d1', CAST('{}' AS BLOB), 0);
+             INSERT INTO session_control(id, fingerprint, revision, created_at, updated_at, archived, configuration)
+             VALUES ('sh-s1', 'fp', 1, 1, 1, 0, '{}');",
+        )
+        .unwrap();
+        let tx = c.transaction().unwrap();
+        for i in 0..2100usize {
+            let op_id = if i == 0 {
+                pinned_op.clone()
+            } else {
+                Uuid::new_v4().to_string()
+            };
+            let ref_json = format!(
+                r#"{{"source":{{"deployment":"{dep}","revision":1}},"namespace":{ns_a},"operation":"{op_id}"}}"#
+            );
+            tx.execute(
+                r#"INSERT INTO application_operations(
+                     deployment, namespace, operation, source_revision,
+                     request_json, request_encoding, outcome_content_id,
+                     outcome_json, cleanup_json, contract_digest
+                 ) VALUES (?1, ?2, ?3, 1, CAST('{}' AS BLOB), 0, NULL,
+                           '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1')"#,
+                rusqlite::params![&dep, &ns_a, &op_id],
+            )
+            .unwrap();
+            tx.execute(
+                r#"INSERT INTO application_intents(
+                     deployment, consumer, operation, source_revision,
+                     reference_json, reference_encoding, recovery_json, recovery_encoding
+                 ) VALUES (?1, ?2, ?3, 1, CAST(?4 AS BLOB), 0, X'6e756c6c', 0)"#,
+                rusqlite::params![&dep, &consumer_a, &op_id, &ref_json],
+            )
+            .unwrap();
+        }
+        // Same operation UUID across ns_a (settled) and ns_b (open).
+        tx.execute(
+            r#"INSERT INTO application_operations(
+                 deployment, namespace, operation, source_revision,
+                 request_json, request_encoding, outcome_content_id,
+                 outcome_json, cleanup_json, contract_digest
+             ) VALUES
+             (?1, ?2, ?4, 1, CAST('{}' AS BLOB), 0, NULL, '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1'),
+             (?1, ?3, ?4, 1, CAST('{}' AS BLOB), 0, NULL, '{"kind":"unresolved"}', '{"kind":"unconfirmed"}', 'd1')"#,
+            rusqlite::params![&dep, &ns_a, &ns_b, &shared_op],
+        )
+        .unwrap();
+        let ref_a = format!(
+            r#"{{"source":{{"deployment":"{dep}","revision":1}},"namespace":{ns_a},"operation":"{shared_op}"}}"#
+        );
+        let ref_b = format!(
+            r#"{{"source":{{"deployment":"{dep}","revision":1}},"namespace":{ns_b},"operation":"{shared_op}"}}"#
+        );
+        tx.execute(
+            "INSERT INTO application_intents(deployment, consumer, operation, source_revision, reference_json, reference_encoding, recovery_json, recovery_encoding)
+             VALUES (?1, ?2, ?4, 1, CAST(?5 AS BLOB), 0, X'6e756c6c', 0),
+                    (?1, ?3, ?4, 1, CAST(?6 AS BLOB), 0, X'6e756c6c', 0)",
+            rusqlite::params![&dep, &consumer_a, &consumer_b, &shared_op, &ref_a, &ref_b],
+        )
+        .unwrap();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64;
+        let old_ms = now_ms
+            - (maka_event_log::applications::lifecycle::SHELL_RUN_RETENTION_MS as i64)
+            - 60_000;
+        let recent_ms = now_ms - 60_000;
+        let sh_old_settled = json!({"sessionId": "sh-s1", "id": "old-settled", "startedAt": old_ms, "state": {"kind": "settled", "outcome": {"kind": "exited"}}}).to_string();
+        let sh_old_orphaned = json!({"sessionId": "sh-s1", "id": "old-orphaned", "startedAt": old_ms, "state": {"kind": "settled", "outcome": {"kind": "orphaned"}}}).to_string();
+        let sh_recent_settled = json!({"sessionId": "sh-s1", "id": "recent-settled", "startedAt": recent_ms, "state": {"kind": "settled", "outcome": {"kind": "exited"}}}).to_string();
+        tx.execute(
+            "INSERT INTO shell_runs(session_id, id, started_at, active, record_json) VALUES
+             ('sh-s1', 'old-settled', ?1, 0, ?3),
+             ('sh-s1', 'old-orphaned', ?1, 0, ?4),
+             ('sh-s1', 'recent-settled', ?2, 0, ?5)",
+            rusqlite::params![
+                old_ms,
+                recent_ms,
+                sh_old_settled,
+                sh_old_orphaned,
+                sh_recent_settled
+            ],
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        drop(c);
+
+        // Freeze the session at v131 before upgrading through 0132 + 0133.
+        let root_owner = RootOwner::open(&root_dir, &ns_dirs).unwrap();
+        let root = Arc::new(
+            RootStore::open(Arc::new(root_owner), &pre_s1b_migrations)
+                .await
+                .unwrap(),
+        );
+        let data = root.data_writer().unwrap();
+        let frozen = freeze_session(
+            &data,
+            owner_json.clone(),
+            session.clone(),
+            1_700_000_005_000,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(frozen, FreezeOutcome::Frozen { .. }));
+        root.shutdown().await.unwrap();
+    }
+
+    // 2. Cold upgrade through 0132 + 0133 and assert all invariants.
+    {
+        let root_owner = RootOwner::open(&root_dir, &ns_dirs).unwrap();
+        let root = Arc::new(
+            RootStore::open(Arc::new(root_owner), &full_migrations)
+                .await
+                .unwrap(),
+        );
+        let data = root.data_writer().unwrap();
+        struct VerifyS1b {
+            dep: String,
+            ns_a: String,
+            ns_b: String,
+            shared_op: String,
+            pinned_op: String,
+        }
+        impl Query for VerifyS1b {
+            type Output = ();
+            fn execute(self, c: &Connection) -> Result<(), maka_event_log::StoreError> {
+                let total_ops: i64 =
+                    c.query_row("SELECT COUNT(*) FROM application_operations", [], |r| {
+                        r.get(0)
+                    })?;
+                assert_eq!(
+                    total_ops, 2102,
+                    "0132 must retain all 2,100+ terminal ops for 7d window"
+                );
+                let settled_a: Option<i64> = c.query_row(
+                    "SELECT settled_at FROM application_intents WHERE target_deployment=?1 AND namespace=?2 AND operation=?3",
+                    rusqlite::params![&self.dep, &self.ns_a, &self.shared_op],
+                    |r| r.get(0),
+                )?;
+                let settled_b: Option<i64> = c.query_row(
+                    "SELECT settled_at FROM application_intents WHERE target_deployment=?1 AND namespace=?2 AND operation=?3",
+                    rusqlite::params![&self.dep, &self.ns_b, &self.shared_op],
+                    |r| r.get(0),
+                )?;
+                assert!(settled_a.is_some());
+                assert!(
+                    settled_b.is_none(),
+                    "different namespace must not be marked settled"
+                );
+
+                let cold_pin_count: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM agent_archive_operation_pins WHERE deployment=?1 AND namespace=?2 AND operation=?3",
+                    rusqlite::params![&self.dep, &self.ns_a, &self.pinned_op],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(
+                    cold_pin_count, 1,
+                    "0133 must backfill cold-archived operation pins"
+                );
+
+                let shells: Vec<String> = c
+                    .prepare("SELECT id FROM shell_runs ORDER BY id")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
+                assert_eq!(shells, vec!["old-orphaned", "recent-settled"]);
+
+                let eqp_cold_start: Vec<String> = c
+                    .prepare(
+                        "EXPLAIN QUERY PLAN
+                         SELECT source_revision FROM application_operations
+                         WHERE deployment=?1 AND source_revision<?2
+                           AND (json_extract(outcome_json,'$.kind') NOT IN ('returned','not_executed')
+                                OR json_extract(cleanup_json,'$.kind')<>'confirmed')
+                         UNION
+                         SELECT source_revision FROM application_intents
+                         WHERE deployment=?1 AND source_revision<?2
+                           AND settled_at IS NULL",
+                    )?
+                    .query_map(rusqlite::params![&self.dep, 2i64], |r| r.get(3))?
+                    .collect::<Result<_, _>>()?;
+                let joined = eqp_cold_start.join("\n");
+                assert!(joined.contains("application_operations_open"), "{joined}");
+                assert!(joined.contains("application_intents_unsettled"), "{joined}");
+                // Verify 0132 pack-id & 0133 hot/cold pin indexes eliminate full-table SCANs.
+                let eqp_pack_gc: Vec<String> = c
+                    .prepare(
+                        "EXPLAIN QUERY PLAN
+                         SELECT 1 FROM application_operations WHERE request_pack_id = ?1
+                         UNION ALL
+                         SELECT 1 FROM application_intents WHERE reference_pack_id = ?1
+                         UNION ALL
+                         SELECT 1 FROM application_intents WHERE recovery_pack_id = ?1",
+                    )?
+                    .query_map([1i64], |r| r.get(3))?
+                    .collect::<Result<_, _>>()?;
+                let pack_plan = eqp_pack_gc.join("\n");
+                assert!(
+                    pack_plan.contains("application_operations_request_pack"),
+                    "{pack_plan}"
+                );
+                assert!(
+                    pack_plan.contains("application_intents_reference_pack"),
+                    "{pack_plan}"
+                );
+                assert!(
+                    pack_plan.contains("application_intents_recovery_pack"),
+                    "{pack_plan}"
+                );
+                assert!(
+                    !pack_plan.contains("SCAN application_operations"),
+                    "{pack_plan}"
+                );
+                assert!(
+                    !pack_plan.contains("SCAN application_intents"),
+                    "{pack_plan}"
+                );
+                let eqp_pins: Vec<String> = c
+                    .prepare(
+                        "EXPLAIN QUERY PLAN
+                         SELECT 1 FROM agent_operation_pins
+                         WHERE json_extract(reference_json, '$.source.deployment') = ?1
+                           AND json_extract(reference_json, '$.namespace') = ?2
+                           AND json_extract(reference_json, '$.operation') = ?3
+                         UNION ALL
+                         SELECT 1 FROM agent_archive_operation_pins
+                         WHERE deployment = ?1 AND namespace = ?2 AND operation = ?3",
+                    )?
+                    .query_map(
+                        rusqlite::params![&self.dep, &self.ns_a, &self.pinned_op],
+                        |r| r.get(3),
+                    )?
+                    .collect::<Result<_, _>>()?;
+                let pin_plan = eqp_pins.join("\n");
+                assert!(pin_plan.contains("agent_operation_pins_key"), "{pin_plan}");
+                assert!(
+                    pin_plan.contains("agent_archive_operation_pins_key"),
+                    "{pin_plan}"
+                );
+                assert!(
+                    !pin_plan.contains("SCAN agent_operation_pins"),
+                    "{pin_plan}"
+                );
+                assert!(
+                    !pin_plan.contains("SCAN agent_archive_operation_pins"),
+                    "{pin_plan}"
+                );
+                Ok(())
+            }
+        }
+        data.query(VerifyS1b {
+            dep: dep.clone(),
+            ns_a: ns_a.clone(),
+            ns_b: ns_b.clone(),
+            shared_op: shared_op.clone(),
+            pinned_op: pinned_op.clone(),
+        })
+        .await
+        .unwrap();
+        root.shutdown().await.unwrap();
+    }
+
+    // 3. Secondary DB: configuration-rust.sqlite v21 -> v22 (compressed public_catalog + INCREMENTAL).
+    {
+        let cfg_root = temp.path().join("cfg-root");
+        let cfg_owner = Arc::new(RootOwner::create(&cfg_root, &ns_dirs).unwrap());
+        let cfg_db = cfg_root.join("configuration-rust.sqlite");
+        let raw_catalog = format!(
+            r#"{{"providers":{{"demo":{{"models":[{}]}}}},"tag":"s1b-compat"}}"#,
+            vec![r#"{"id":"m","name":"Model"}"#; 128].join(",")
+        );
+        {
+            let conn = Connection::open(&cfg_db).unwrap();
+            conn.execute("PRAGMA application_id = 1296124739", [])
+                .unwrap();
+            maka_event_log::migration::run(&conn, &maka_config::MIGRATIONS[..21]).unwrap();
+            conn.execute(
+                "INSERT INTO public_catalog(source, body, etag, last_modified, checked_at)
+                 VALUES ('models_dev', ?1, 'e1', 'lm1', 12345)",
+                [&raw_catalog],
+            )
+            .unwrap();
+        }
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&cfg_db, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let store = ConfigurationStore::for_root(cfg_owner).await.unwrap();
+        let snapshot = store.public_catalog().await.unwrap();
+        let loaded = snapshot
+            .sources
+            .get(&maka_config::public_catalog::PublicCatalogSource::ModelsDev)
+            .expect("models_dev catalog present after v22 upgrade");
+        assert_eq!(loaded.body.as_raw().get(), raw_catalog);
+        drop(store);
+        let conn = Connection::open(&cfg_db).unwrap();
+        let av: i64 = conn
+            .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(av, 2);
+        let stored_blob: Vec<u8> = conn
+            .query_row(
+                "SELECT body FROM public_catalog WHERE source = 'models_dev'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(stored_blob.len() < raw_catalog.len() / 2);
+    }
+
+    // 4. Secondary DB: clients/desktop.sqlite v1 -> v2 (superseded-rev pruning + full latest-rev window + INCREMENTAL).
+    {
+        let desktop_db = temp.path().join("desktop.sqlite");
+        let dep_id = Uuid::new_v4();
+        {
+            let conn = Connection::open(&desktop_db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE operations (id TEXT PRIMARY KEY, domain TEXT NOT NULL, deployment TEXT NOT NULL, context TEXT NOT NULL, draft_owner TEXT, reference TEXT, receipt TEXT, abandoned INTEGER NOT NULL DEFAULT 0, upload_adopted INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE dismissed_controls (operation TEXT PRIMARY KEY REFERENCES operations(id));
+                 CREATE TABLE pending_sends (operation TEXT PRIMARY KEY REFERENCES operations(id), owner TEXT NOT NULL);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+            let terminal = r#"{"outcome":{"kind":"returned","result":{"kind":"success","value":{}}},"cleanup":{"kind":"confirmed"}}"#;
+            let open = r#"{"outcome":{"kind":"unresolved"},"cleanup":{"kind":"unconfirmed"}}"#;
+            let old_ctx = json!({ "host": { "stateDomain": "dom", "deployment": dep_id, "revision": 1 }, "endpoint": "agent", "method": "send", "correlation": { "kind": "ui", "instance": ["i1"] } }).to_string();
+            let latest_ctx = json!({ "host": { "stateDomain": "dom", "deployment": dep_id, "revision": 2 }, "endpoint": "agent", "method": "send", "correlation": { "kind": "ui", "instance": ["i1"] } }).to_string();
+            for _ in 0..90 {
+                conn.execute(
+                    "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned) VALUES (?1, 'dom', ?2, ?3, ?4, 0)",
+                    rusqlite::params![Uuid::new_v4().to_string(), dep_id.to_string(), &old_ctx, terminal],
+                )
+                .unwrap();
+            }
+            for _ in 0..70 {
+                conn.execute(
+                    "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned) VALUES (?1, 'dom', ?2, ?3, ?4, 0)",
+                    rusqlite::params![Uuid::new_v4().to_string(), dep_id.to_string(), &latest_ctx, terminal],
+                )
+                .unwrap();
+            }
+            conn.execute(
+                "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned) VALUES (?1, 'dom', ?2, ?3, ?4, 0)",
+                rusqlite::params![Uuid::new_v4().to_string(), dep_id.to_string(), &old_ctx, open],
+            )
+            .unwrap();
+        }
+        let journal = maka_app_client::Journal::open(&desktop_db).await.unwrap();
+        drop(journal);
+        let conn = Connection::open(&desktop_db).unwrap();
+        let uv: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        let av: i64 = conn
+            .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+            .unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT COUNT(*) FROM operations", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(uv, 2);
+        assert_eq!(av, 2);
+        assert_eq!(
+            remaining, 71,
+            "70 latest-rev terminal + 1 open preserved; 90 old-rev dead pruned"
+        );
+    }
+}

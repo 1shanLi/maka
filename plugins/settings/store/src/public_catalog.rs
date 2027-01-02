@@ -22,10 +22,63 @@
 
 use crate::{ConfigError, ConfigurationStore, Result, TransactionMode, catalog};
 pub use maka_agent_facts::public_catalog::PublicCatalogBody;
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 use std::collections::BTreeMap;
 
-type CachedCatalogRow = (String, String, Option<String>, Option<String>, i64);
+const PUBLIC_CATALOG_ZSTD_LEVEL: i32 = 6;
+
+type CachedCatalogRow = (String, Vec<u8>, Option<String>, Option<String>, i64);
+type LegacyCatalogRow = (String, String, Option<String>, Option<String>, i64);
+
+pub(crate) fn compress_body(raw: &str) -> std::result::Result<Vec<u8>, std::io::Error> {
+    zstd::bulk::compress(raw.as_bytes(), PUBLIC_CATALOG_ZSTD_LEVEL)
+}
+
+fn decompress_body(compressed: &[u8]) -> Result<String> {
+    let out = zstd::stream::decode_all(compressed)
+        .map_err(|e| ConfigError::Invalid(format!("corrupt compressed public catalog: {e}")))?;
+    String::from_utf8(out)
+        .map_err(|e| ConfigError::Invalid(format!("public catalog utf-8 decode failed: {e}")))
+}
+
+pub(crate) fn migrate_v22_compress_public_catalog(
+    connection: &Connection,
+) -> std::result::Result<(), maka_event_log::StoreError> {
+    let mut select = connection
+        .prepare("SELECT source, body, etag, last_modified, checked_at FROM public_catalog")?;
+    let rows: Vec<LegacyCatalogRow> = select
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?
+        .collect::<std::result::Result<_, _>>()?;
+    drop(select);
+    let mut insert = connection.prepare(
+        "INSERT INTO public_catalog_v22(source, body, etag, last_modified, checked_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (source, body, etag, last_modified, checked_at) in rows {
+        let compressed = compress_body(&body)?;
+        insert.execute(rusqlite::params![
+            source,
+            compressed,
+            etag,
+            last_modified,
+            checked_at
+        ])?;
+    }
+    drop(insert);
+    connection.execute_batch(
+        "DROP TABLE public_catalog;
+         ALTER TABLE public_catalog_v22 RENAME TO public_catalog;",
+    )?;
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PublicCatalogSource {
@@ -97,10 +150,11 @@ impl ConfigurationStore {
                 .collect::<std::result::Result<Vec<_>, _>>()?;
             let mut sources = BTreeMap::new();
             for (source, body, etag, last_modified, checked_at) in rows {
+                let decoded = decompress_body(&body)?;
                 sources.insert(
                     PublicCatalogSource::from_key(&source)?,
                     PublicCatalogRecord {
-                        body: PublicCatalogBody::from_json(body)?,
+                        body: PublicCatalogBody::from_json(decoded)?,
                         etag,
                         last_modified,
                         checked_at,
@@ -123,15 +177,23 @@ impl ConfigurationStore {
         record: PublicCatalogRecord,
     ) -> Result<u64> {
         self.transaction(TransactionMode::Immediate, move |tx| {
-            let previous: Option<String> = tx
+            let previous: Option<Vec<u8>> = tx
                 .prepare_cached("SELECT body FROM public_catalog WHERE source = ?")?
                 .query_row(rusqlite::params![source.key()], |row| row.get(0))
                 .optional()?;
-            let previous = previous.map(PublicCatalogBody::from_json).transpose()?;
+            let previous = previous
+                .as_deref()
+                .map(decompress_body)
+                .transpose()?
+                .map(PublicCatalogBody::from_json)
+                .transpose()?;
             let changed = match previous {
                 Some(previous) => !previous.same_content(&record.body)?,
                 None => true,
             };
+            let compressed = compress_body(record.body.as_raw().get()).map_err(|e| {
+                ConfigError::Invalid(format!("failed to compress public catalog: {e}"))
+            })?;
             tx.execute(
                 "INSERT INTO public_catalog(source, body, etag, last_modified, checked_at)
                      VALUES(?, ?, ?, ?, ?)
@@ -140,7 +202,7 @@ impl ConfigurationStore {
                      checked_at = excluded.checked_at",
                 rusqlite::params![
                     source.key(),
-                    record.body.as_raw().get(),
+                    compressed,
                     record.etag,
                     record.last_modified,
                     record.checked_at

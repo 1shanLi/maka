@@ -5566,5 +5566,9 @@
   "nook.tuck.expand": "展開預覽",
   "nook.tuck.attention_waiting": "等待輸入",
   "nook.tuck.attention_secret": "需輸入密碼",
-  "nook.tuck.attention_error": "需要處理"
+  "nook.tuck.attention_error": "需要處理",
+  "Deployment packages & runtime files": "部署套件與執行階段檔案",
+  "Remote server & sync mirror": "遠端伺服器與同步鏡像",
+  "Server directory, mirror replica & sync checkpoint": "伺服器目錄、鏡像副本與同步檢查點",
+  "Staged packages, lock files & runtime host state": "暫存安裝套件、鎖定檔案與執行階段主機狀態"
 }

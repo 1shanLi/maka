@@ -257,6 +257,13 @@ impl Expected {
             }
             let deployment = target.clone();
             updates::commit(&directory, lease.clone(), owner, current, pending).await?;
+            let prune_dir = directory.clone();
+            let active_sha = deployment.sha256.clone();
+            let prune_lease = lease.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                super::package::prune_superseded(&prune_dir, &active_sha, &prune_lease)
+            })
+            .await;
             deployment
         } else {
             current

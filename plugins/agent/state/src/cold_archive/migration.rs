@@ -278,3 +278,39 @@ pub(crate) fn migrate_v131(c: &Connection) -> Result<(), StoreError> {
     }
     Ok(())
 }
+
+/// One-time migration 0133 backfill: populate agent_archive_operation_pins for every
+/// existing cold archive by reading only section 2 domain 14 (operation_pins) on v2
+/// archives, or metadata on any surviving v1 archive.
+pub(crate) fn migrate_v133(c: &Connection) -> Result<(), StoreError> {
+    let mut archives = c.prepare_cached(
+        "SELECT namespace_id, format_version FROM agent_session_archives ORDER BY namespace_id",
+    )?;
+    let rows: Vec<(i64, u32)> = archives
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut insert = c.prepare_cached(
+        "INSERT OR IGNORE INTO agent_archive_operation_pins(namespace_id, deployment, namespace, operation)
+         VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for (ns, version) in rows {
+        let pin_rows = if version == 1 {
+            let (meta, _) = legacy(c, ns, false)?;
+            meta.operation_pins
+        } else if let Some(reader) = ArchiveReader::open(c, ns)? {
+            reader.read_operation_pins()?
+        } else {
+            continue;
+        };
+        for pin in pin_rows {
+            if let Some((deployment, namespace, operation)) =
+                maka_event_log::applications::lifecycle::parse_recovery_ref_triple(
+                    &pin.reference_json,
+                )
+            {
+                insert.execute(params![ns, deployment, namespace, operation])?;
+            }
+        }
+    }
+    Ok(())
+}

@@ -217,8 +217,14 @@ impl RootStore {
             compact_lock: Arc::new(tokio::sync::Mutex::new(())),
         };
         let opened = async {
-            store.lifecycle =
-                Some(lifecycle::Lifecycle::start(store.log.clone(), store.gates.clone()).await?);
+            store.lifecycle = Some(
+                lifecycle::Lifecycle::start(
+                    store.log.clone(),
+                    store.gates.clone(),
+                    store.compact_lock.clone(),
+                )
+                .await?,
+            );
             // Recovery also owns real workers. Install their independent close
             // observer before recovery can retain a failed SQL job or stage.
             store.recover_creations().await?;

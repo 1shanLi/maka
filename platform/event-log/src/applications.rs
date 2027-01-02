@@ -29,6 +29,7 @@ mod source;
 pub use source::SourceSnapshot;
 pub mod intents;
 pub mod launch;
+pub mod lifecycle;
 pub mod operations;
 use crate::{EventLog, StoreError};
 pub use changes::DeploymentChanges;
@@ -492,6 +493,8 @@ impl EventLog {
                 }
                 // Recovery of any non-terminal operation (Unresolved/Unknown outcome or
                 // Unconfirmed/Failed cleanup) or unsettled intent may still read its source.
+                // Both branches use partial covering indexes (application_operations_open and
+                // application_intents_unsettled) so startup never scans terminal history.
                 let open: BTreeSet<i64> = tx
                     .prepare_cached(
                         "SELECT source_revision FROM application_operations
@@ -499,14 +502,9 @@ impl EventLog {
                            AND (json_extract(outcome_json,'$.kind') NOT IN ('returned','not_executed')
                                 OR json_extract(cleanup_json,'$.kind')<>'confirmed')
                          UNION
-                         SELECT i.source_revision FROM application_intents i
-                         WHERE i.deployment=?1 AND i.source_revision<?2
-                           AND i.operation NOT IN (
-                             SELECT o.operation FROM application_operations o
-                             WHERE o.deployment=?1
-                               AND json_extract(o.outcome_json,'$.kind') IN ('returned','not_executed')
-                               AND json_extract(o.cleanup_json,'$.kind')='confirmed'
-                           )",
+                         SELECT source_revision FROM application_intents
+                         WHERE deployment=?1 AND source_revision<?2
+                           AND settled_at IS NULL",
                     )?
                     .query_map(params![&deployment, launched], |row| row.get(0))?
                     .collect::<Result<_, _>>()?;

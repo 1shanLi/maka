@@ -5566,5 +5566,9 @@
   "nook.tuck.expand": "Vorschau zeigen",
   "nook.tuck.attention_waiting": "Eingabe nötig",
   "nook.tuck.attention_secret": "Passwort nötig",
-  "nook.tuck.attention_error": "Prüfung nötig"
+  "nook.tuck.attention_error": "Prüfung nötig",
+  "Deployment packages & runtime files": "Deployment-Pakete & Laufzeitdateien",
+  "Remote server & sync mirror": "Remote-Server & Sync-Mirror",
+  "Server directory, mirror replica & sync checkpoint": "Serververzeichnis, Mirror-Replikat & Sync-Checkpoint",
+  "Staged packages, lock files & runtime host state": "Bereitgestellte Pakete, Sperrdateien & Runtime-Host-Status"
 }

@@ -147,6 +147,13 @@ pub const ROOT_MIGRATIONS: &[crate::migration::Migration] = &[
         "archive projects referenced only by child sessions",
         include_str!("../migrations/0113_archive_child_only_projects.sql"),
     ),
+    crate::migration::Migration {
+        version: 132,
+        description: "index open application operations/intents and prune expired terminal lifecycle rows",
+        sql: include_str!("../migrations/0132_application_operation_lifecycle.sql"),
+        configure: Some(crate::content::register_sql_functions),
+        data: Some(crate::applications::lifecycle::migrate_v132_application_operation_lifecycle),
+    },
 ];
 
 /// Values written before `RunId` are invocation ids, not UUIDs, and cannot decode.

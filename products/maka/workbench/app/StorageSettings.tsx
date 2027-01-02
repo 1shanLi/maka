@@ -1667,6 +1667,34 @@ function SystemDetail(props: { owner: StorageSettingsOwner }) {
             </Text>
           }
         />
+        <SettingsRow
+          label={tr('Remote server & sync mirror')}
+          description={tr('Server directory, mirror replica & sync checkpoint')}
+          trailing={
+            <Text
+              style={{
+                ...storageCaptionStyle(),
+                color: useResolvedTheme().surfaces.group.foregrounds.secondary,
+              }}
+            >
+              {formatStorageBytes(details().serverMirrorBytes)}
+            </Text>
+          }
+        />
+        <SettingsRow
+          label={tr('Deployment packages & runtime files')}
+          description={tr('Staged packages, lock files & runtime host state')}
+          trailing={
+            <Text
+              style={{
+                ...storageCaptionStyle(),
+                color: useResolvedTheme().surfaces.group.foregrounds.secondary,
+              }}
+            >
+              {formatStorageBytes(details().peripheralManagedBytes)}
+            </Text>
+          }
+        />
         <SettingsRow label={tr('Storage location')} description={overview().stateRootPath} />
       </SettingsSection>
     </SettingsBody>

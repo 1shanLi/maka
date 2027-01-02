@@ -102,6 +102,8 @@ const OVERVIEW = {
     dbstatPending: false,
     configBytes: 0,
     clientStateBytes: 0,
+    serverMirrorBytes: 0,
+    peripheralManagedBytes: 0,
     updatesCacheBytes: 0,
     updatesCacheFiles: 0,
     hostLogsBytes: 0,

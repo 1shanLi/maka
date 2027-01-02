@@ -217,6 +217,7 @@ pub(super) fn start(pool: SqlitePool) -> mpsc::Sender<Pending> {
     sender
 }
 async fn run(pool: SqlitePool, mut receiver: mpsc::Receiver<Pending>) {
+    let mut settled_since_prune = 0usize;
     while let Some(first) = receiver.recv().await {
         // Freeze the ready queue: continuous arrival must not postpone commit.
         let ready = receiver.len();
@@ -227,7 +228,47 @@ async fn run(pool: SqlitePool, mut receiver: mpsc::Receiver<Pending>) {
                 batch.push(pending);
             }
         }
+        let batch_settled = batch
+            .iter()
+            .filter(|pending| {
+                matches!(
+                    pending.command,
+                    Command::Observe { .. }
+                        | Command::Abandon { .. }
+                        | Command::AbandonUndispatched { .. }
+                )
+            })
+            .count();
         commit_batch(&pool, batch).await;
+        settled_since_prune = settled_since_prune.saturating_add(batch_settled);
+        if settled_since_prune >= 64 {
+            settled_since_prune = 0;
+            match pool.acquire().await {
+                Ok(mut conn) => {
+                    match super::prune_expired_operations(&mut conn, super::now_unix_millis(), 256)
+                        .await
+                    {
+                        Ok(pruned) if pruned > 0 => {
+                            if let Err(err) = sqlx::query("PRAGMA incremental_vacuum(32)")
+                                .execute(&mut *conn)
+                                .await
+                            {
+                                eprintln!(
+                                    "client journal runtime incremental_vacuum failed: {err}"
+                                );
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            eprintln!("client journal runtime prune failed: {err}");
+                        }
+                    }
+                }
+                Err(err) => {
+                    eprintln!("client journal prune connection acquire failed: {err}");
+                }
+            }
+        }
     }
 }
 async fn commit_batch(pool: &SqlitePool, batch: Vec<Pending>) {
@@ -743,7 +784,8 @@ async fn abandon(
     host: &DeploymentRef,
     id: Uuid,
 ) -> Result<Operation> {
-    sqlx::query("UPDATE operations SET abandoned=1 WHERE id=? AND domain=? AND deployment=? AND reference IS NULL AND receipt IS NULL")
+    sqlx::query("UPDATE operations SET abandoned=1, settled_at=COALESCE(settled_at, ?) WHERE id=? AND domain=? AND deployment=? AND reference IS NULL AND receipt IS NULL")
+            .bind(super::now_unix_millis())
             .bind(id.to_string()).bind(&host.state_domain).bind(host.deployment.to_string())
             .execute(&mut *connection).await.map_err(error)?;
     let row = sqlx::query("SELECT context,reference,receipt,abandoned FROM operations WHERE id=? AND domain=? AND deployment=?")
@@ -761,7 +803,8 @@ async fn abandon_undispatched(
 ) -> Result<()> {
     // The prepare observer may have disappeared before its reference write.
     // This same fence also rejects that write if it arrives after the abort.
-    let updated = sqlx::query("UPDATE operations SET abandoned=1 WHERE id=? AND domain=? AND deployment=? AND (reference IS NULL OR reference=?) AND receipt IS NULL")
+    let updated = sqlx::query("UPDATE operations SET abandoned=1, settled_at=COALESCE(settled_at, ?) WHERE id=? AND domain=? AND deployment=? AND (reference IS NULL OR reference=?) AND receipt IS NULL")
+            .bind(super::now_unix_millis())
             .bind(id.to_string()).bind(&host.state_domain).bind(host.deployment.to_string())
             .bind(serde_json::to_string(reference).map_err(error)?)
             .execute(&mut *connection).await.map_err(error)?;
@@ -828,8 +871,17 @@ async fn observe(
             _ => return Err("original operation returned conflicting cleanup evidence".into()),
         }
     }
-    sqlx::query("UPDATE operations SET receipt=? WHERE id=?")
+    let terminal = matches!(
+        &next,
+        Receipt::Recorded {
+            outcome: OperationOutcome::Returned { .. } | OperationOutcome::NotExecuted { .. },
+            cleanup: OperationCleanup::Confirmed,
+        }
+    );
+    let settled_at = terminal.then(super::now_unix_millis);
+    sqlx::query("UPDATE operations SET receipt=?, settled_at=COALESCE(settled_at, ?) WHERE id=?")
         .bind(serde_json::to_string(&next).map_err(error)?)
+        .bind(settled_at)
         .bind(id.to_string())
         .execute(&mut *connection)
         .await

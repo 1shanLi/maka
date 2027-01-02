@@ -520,6 +520,17 @@ impl Journal {
             }
         };
         let startup: Result<()> = async {
+            let existing_tables: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            )
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(error)?;
+            if existing_tables == 0 {
+                let _ = sqlx::query("PRAGMA auto_vacuum = INCREMENTAL")
+                    .execute(&mut *connection)
+                    .await;
+            }
             // Mode changes precede the schema transaction and use SQLite's file
             // locks, including between independent client processes.
             loop {
@@ -544,12 +555,32 @@ impl Journal {
                     }
                 }
             }
+            sqlx::query("PRAGMA journal_size_limit = 8388608")
+                .execute(&mut *connection)
+                .await
+                .map_err(error)?;
+            sqlx::query("PRAGMA wal_autocheckpoint = 256")
+                .execute(&mut *connection)
+                .await
+                .map_err(error)?;
             // Serialize schema creation across independent client scopes.
             let mut transaction = sqlx::Connection::begin_with(&mut *connection, "BEGIN IMMEDIATE")
                 .await
                 .map_err(|error| format!("client journal beginning schema transaction: {error}"))?;
-            sqlx::query("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, domain TEXT NOT NULL, deployment TEXT NOT NULL, context TEXT NOT NULL, draft_owner TEXT, reference TEXT, receipt TEXT, abandoned INTEGER NOT NULL DEFAULT 0, upload_adopted INTEGER NOT NULL DEFAULT 0)")
+            sqlx::query("CREATE TABLE IF NOT EXISTS operations (id TEXT PRIMARY KEY, domain TEXT NOT NULL, deployment TEXT NOT NULL, context TEXT NOT NULL, draft_owner TEXT, reference TEXT, receipt TEXT, abandoned INTEGER NOT NULL DEFAULT 0, upload_adopted INTEGER NOT NULL DEFAULT 0, settled_at INTEGER)")
                 .execute(&mut *transaction).await.map_err(|error| format!("client journal creating operations table: {error}"))?;
+            let has_settled_at: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('operations') WHERE name='settled_at')",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(error)?;
+            if !has_settled_at {
+                sqlx::query("ALTER TABLE operations ADD COLUMN settled_at INTEGER")
+                    .execute(&mut *transaction)
+                    .await
+                    .map_err(|error| format!("client journal adding operations.settled_at: {error}"))?;
+            }
             sqlx::query("CREATE TABLE IF NOT EXISTS dismissed_controls (operation TEXT PRIMARY KEY REFERENCES operations(id))")
                 .execute(&mut *transaction).await.map_err(|error| format!("client journal creating dismissed controls table: {error}"))?;
             sqlx::query("CREATE TABLE IF NOT EXISTS pending_sends (operation TEXT PRIMARY KEY REFERENCES operations(id), owner TEXT NOT NULL)")
@@ -586,24 +617,59 @@ impl Journal {
                 .execute(&mut *transaction).await.map_err(error)?;
             sqlx::query("CREATE TABLE IF NOT EXISTS recent_model (owner TEXT PRIMARY KEY, value TEXT NOT NULL)")
                 .execute(&mut *transaction).await.map_err(error)?;
+            let now_ms = now_unix_millis();
             // Retire unsettled legacy subagent preset RPCs removed in the Agent Roles upgrade.
-            sqlx::query("UPDATE operations SET abandoned = 1 WHERE abandoned = 0 AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND json_extract(context,'$.endpoint')='agent' AND json_extract(context,'$.method') IN ('createPreset','updatePreset','deletePreset')")
+            sqlx::query("UPDATE operations SET abandoned = 1, settled_at = COALESCE(settled_at, ?) WHERE abandoned = 0 AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND json_extract(context,'$.endpoint')='agent' AND json_extract(context,'$.method') IN ('createPreset','updatePreset','deletePreset')")
+                .bind(now_ms)
                 .execute(&mut *transaction).await.map_err(error)?;
             let user_version: i64 = sqlx::query_scalar("PRAGMA user_version")
                 .fetch_one(&mut *transaction)
                 .await
                 .map_err(error)?;
-            if user_version < DESKTOP_JOURNAL_SCHEMA_VERSION {
+            if user_version < 1 {
                 migrate_bot_to_baka(&mut transaction).await?;
-                sqlx::query("PRAGMA user_version = 1")
+            }
+            let upgraded_to_v2 = user_version < DESKTOP_JOURNAL_SCHEMA_VERSION;
+            if upgraded_to_v2 {
+                migrate_v2_prune_terminal_operations(&mut transaction, now_ms).await?;
+                sqlx::query("PRAGMA user_version = 2")
                     .execute(&mut *transaction)
                     .await
                     .map_err(error)?;
             }
+            let pruned = prune_expired_operations(&mut transaction, now_ms, 512).await?;
             transaction
                 .commit()
                 .await
                 .map_err(|error| format!("client journal committing schema transaction: {error}"))?;
+            // Self-healing compaction: if the journal still has auto_vacuum != INCREMENTAL
+            // (pre-v2 DB or a prior VACUUM deferred by concurrent access), switch to INCREMENTAL
+            // and reclaim dead pages. Otherwise incrementally vacuum after pruning.
+            let auto_vacuum: i64 = sqlx::query_scalar("PRAGMA auto_vacuum")
+                .fetch_one(&mut *connection)
+                .await
+                .map_err(error)?;
+            if auto_vacuum != 2 {
+                if let Err(err) = sqlx::query("PRAGMA auto_vacuum = INCREMENTAL")
+                    .execute(&mut *connection)
+                    .await
+                {
+                    eprintln!("client journal auto_vacuum=INCREMENTAL deferred: {err}");
+                } else if let Err(err) = sqlx::query("VACUUM").execute(&mut *connection).await {
+                    eprintln!("client journal VACUUM deferred: {err}");
+                } else if let Err(err) = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+                    .execute(&mut *connection)
+                    .await
+                {
+                    eprintln!("client journal wal_checkpoint deferred: {err}");
+                }
+            } else if (upgraded_to_v2 || pruned > 0)
+                && let Err(err) = sqlx::query("PRAGMA incremental_vacuum(64)")
+                    .execute(&mut *connection)
+                    .await
+            {
+                eprintln!("client journal incremental_vacuum deferred: {err}");
+            }
             Ok(())
         }.await;
         if let Err(cause) = startup {
@@ -1109,7 +1175,96 @@ fn transform_client_structured_payload(value: &mut Value) -> bool {
     }
 }
 
-const DESKTOP_JOURNAL_SCHEMA_VERSION: i64 = 1;
+const DESKTOP_JOURNAL_SCHEMA_VERSION: i64 = 2;
+pub(crate) const DESKTOP_OPERATION_RETENTION_MS: i64 = 24 * 60 * 60 * 1000;
+
+pub(crate) fn now_unix_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+async fn migrate_v2_prune_terminal_operations(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    now_ms: i64,
+) -> Result<()> {
+    // Prune settled/abandoned operations strictly from superseded host revisions
+    // (revision < max revision per (domain, deployment)), while preserving EVERY
+    // operation from the latest host revision for a full 24-hour retention window
+    // starting at upgrade time (no arbitrary global row-count truncation).
+    // Active operations, unadopted uploads, pending_sends, and dismissed_controls
+    // are strictly protected across all revisions.
+    sqlx::query(
+        "WITH latest_rev AS (
+             SELECT domain, deployment,
+                    MAX(CAST(json_extract(context, '$.host.revision') AS INTEGER)) AS max_rev
+             FROM operations
+             WHERE json_type(context, '$.host.revision') = 'integer'
+             GROUP BY domain, deployment
+         )
+         DELETE FROM operations
+         WHERE (abandoned = 1
+                OR (receipt IS NOT NULL
+                    AND json_extract(receipt, '$.outcome.kind') IN ('returned', 'not_executed')
+                    AND json_extract(receipt, '$.cleanup.kind') = 'confirmed'))
+           AND (json_type(context, '$.upload') IS NOT 'object' OR upload_adopted != 0 OR abandoned != 0)
+           AND NOT EXISTS (SELECT 1 FROM pending_sends WHERE operation = operations.id)
+           AND NOT EXISTS (SELECT 1 FROM dismissed_controls WHERE operation = operations.id)
+           AND json_type(context, '$.host.revision') = 'integer'
+           AND EXISTS (
+               SELECT 1 FROM latest_rev lr
+               WHERE lr.domain = operations.domain
+                 AND lr.deployment = operations.deployment
+                 AND CAST(json_extract(operations.context, '$.host.revision') AS INTEGER) < lr.max_rev
+           )",
+    )
+    .execute(&mut **transaction)
+    .await
+    .map_err(error)?;
+
+    sqlx::query(
+        "UPDATE operations
+         SET settled_at = ?
+         WHERE settled_at IS NULL
+           AND (abandoned = 1
+                OR (receipt IS NOT NULL
+                    AND json_extract(receipt, '$.outcome.kind') IN ('returned', 'not_executed')
+                    AND json_extract(receipt, '$.cleanup.kind') = 'confirmed'))",
+    )
+    .bind(now_ms)
+    .execute(&mut **transaction)
+    .await
+    .map_err(error)?;
+    Ok(())
+}
+
+pub(crate) async fn prune_expired_operations(
+    connection: &mut sqlx::SqliteConnection,
+    now_ms: i64,
+    limit: i64,
+) -> Result<u64> {
+    let cutoff = now_ms.saturating_sub(DESKTOP_OPERATION_RETENTION_MS);
+    let result = sqlx::query(
+        "DELETE FROM operations
+         WHERE rowid IN (
+             SELECT rowid FROM operations
+             WHERE settled_at IS NOT NULL
+               AND settled_at <= ?
+               AND (json_type(context, '$.upload') IS NOT 'object' OR upload_adopted != 0 OR abandoned != 0)
+               AND NOT EXISTS (SELECT 1 FROM pending_sends WHERE operation = operations.id)
+               AND NOT EXISTS (SELECT 1 FROM dismissed_controls WHERE operation = operations.id)
+             ORDER BY settled_at
+             LIMIT ?
+         )",
+    )
+    .bind(cutoff)
+    .bind(limit)
+    .execute(&mut *connection)
+    .await
+    .map_err(error)?;
+    Ok(result.rows_affected())
+}
 
 async fn migrate_bot_to_baka(transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>) -> Result<()> {
     // One-time v0 -> v1 upgrade, gated by PRAGMA user_version inside the schema transaction.
@@ -1756,5 +1911,147 @@ mod v115_journal_tests {
         assert_eq!(restored.reply_to.as_deref(), Some("msg-b"));
         assert_eq!(restored.mentions, vec!["agent-b"]);
         assert_eq!(restored.reply_auto_mention, None);
+    }
+
+    #[tokio::test]
+    async fn desktop_journal_v2_prunes_dead_operations_enables_incremental_vacuum_and_indexes_recovery()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desktop.sqlite");
+        let initial = Journal::open(&path).await.unwrap();
+
+        let dep_id = Uuid::new_v4();
+        let terminal_receipt = json!({
+            "outcome": { "kind": "returned", "result": { "kind": "success", "value": {} } },
+            "cleanup": { "kind": "confirmed" }
+        })
+        .to_string();
+        let open_receipt = json!({
+            "outcome": { "kind": "unresolved" },
+            "cleanup": { "kind": "unconfirmed" }
+        })
+        .to_string();
+        let ctx_old_rev = json!({
+            "host": { "stateDomain": "dom", "deployment": dep_id, "revision": 1 },
+            "endpoint": "agent",
+            "method": "send",
+            "correlation": { "kind": "ui", "instance": ["inst-1"] },
+            "pad": "x".repeat(4096)
+        })
+        .to_string();
+        let ctx_latest_rev = json!({
+            "host": { "stateDomain": "dom", "deployment": dep_id, "revision": 2 },
+            "endpoint": "agent",
+            "method": "send",
+            "correlation": { "kind": "ui", "instance": ["inst-1"] },
+            "pad": "x".repeat(4096)
+        })
+        .to_string();
+
+        let mut old_rev_ids = Vec::new();
+        for _ in 0..100 {
+            let id = Uuid::new_v4().to_string();
+            sqlx::query(
+                "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned, settled_at) VALUES (?, 'dom', ?, ?, ?, 0, NULL)",
+            )
+            .bind(&id)
+            .bind(dep_id.to_string())
+            .bind(&ctx_old_rev)
+            .bind(&terminal_receipt)
+            .execute(&initial.pool)
+            .await
+            .unwrap();
+            old_rev_ids.push(id);
+        }
+        // 80 terminal operations on the latest revision (>64) must ALL be preserved for the 24h TTL.
+        for _ in 0..80 {
+            let id = Uuid::new_v4().to_string();
+            sqlx::query(
+                "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned, settled_at) VALUES (?, 'dom', ?, ?, ?, 0, NULL)",
+            )
+            .bind(&id)
+            .bind(dep_id.to_string())
+            .bind(&ctx_latest_rev)
+            .bind(&terminal_receipt)
+            .execute(&initial.pool)
+            .await
+            .unwrap();
+        }
+        let open_id = Uuid::new_v4().to_string();
+        sqlx::query(
+            "INSERT INTO operations(id, domain, deployment, context, receipt, abandoned) VALUES (?, 'dom', ?, ?, ?, 0)",
+        )
+        .bind(&open_id)
+        .bind(dep_id.to_string())
+        .bind(&ctx_old_rev)
+        .bind(&open_receipt)
+        .execute(&initial.pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO pending_sends(operation, owner) VALUES (?, 'owner-1')")
+            .bind(&old_rev_ids[0])
+            .execute(&initial.pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO dismissed_controls(operation) VALUES (?)")
+            .bind(&old_rev_ids[1])
+            .execute(&initial.pool)
+            .await
+            .unwrap();
+
+        sqlx::query("PRAGMA user_version = 1")
+            .execute(&initial.pool)
+            .await
+            .unwrap();
+        drop(initial);
+
+        let upgraded = Journal::open(&path).await.unwrap();
+        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+            .fetch_one(&upgraded.pool)
+            .await
+            .unwrap();
+        assert_eq!(version, DESKTOP_JOURNAL_SCHEMA_VERSION);
+        let auto_vacuum: i64 = sqlx::query_scalar("PRAGMA auto_vacuum")
+            .fetch_one(&upgraded.pool)
+            .await
+            .unwrap();
+        assert_eq!(auto_vacuum, 2);
+
+        // 80 latest-rev terminal ops + 1 open + 1 pending_send + 1 dismissed_control = 83;
+        // the 98 unprotected superseded-rev terminal ops were reclaimed.
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM operations")
+            .fetch_one(&upgraded.pool)
+            .await
+            .unwrap();
+        assert_eq!(remaining, 83);
+
+        let plan_rows: Vec<(i64, i64, i64, String)> = sqlx::query_as(
+            "EXPLAIN QUERY PLAN SELECT context,reference,receipt,abandoned FROM operations
+             WHERE domain=? AND deployment=?
+               AND json_extract(context,'$.correlation.kind')='ui'
+               AND json_extract(context,'$.correlation.instance')=?
+               AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed')
+               AND abandoned=0
+             ORDER BY rowid DESC",
+        )
+        .bind("dom")
+        .bind(dep_id.to_string())
+        .bind(r#"["inst-1"]"#)
+        .fetch_all(&upgraded.pool)
+        .await
+        .unwrap();
+        let plan_text = plan_rows
+            .into_iter()
+            .map(|(_, _, _, detail)| detail)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            plan_text.contains("operations_pending_ui"),
+            "expected operations_pending_ui index in plan:\n{plan_text}"
+        );
+        assert!(
+            !plan_text.contains("SCAN operations"),
+            "unexpected full scan in desktop journal pending_ui:\n{plan_text}"
+        );
     }
 }

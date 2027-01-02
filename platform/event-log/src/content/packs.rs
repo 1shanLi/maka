@@ -406,7 +406,7 @@ fn pack_tag(compressed: &[u8]) -> u32 {
     u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]])
 }
 
-fn decompress_pack(
+pub(crate) fn decompress_pack(
     compressed: &[u8],
     logical_bytes: i64,
     expected_tag: u32,
@@ -986,7 +986,7 @@ pub(crate) fn delete_orphan_pack_ids(
     Ok(deleted)
 }
 
-fn insert_app_pack(
+pub(crate) fn insert_app_pack(
     c: &Connection,
     logical_len: usize,
     compressed: &[u8],
@@ -1405,9 +1405,25 @@ pub(crate) fn migrate_v91_app_tables(c: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
+pub(crate) struct OpPackTarget {
+    deployment: String,
+    namespace: String,
+    operation: String,
+    orig_bytes: Vec<u8>,
+    orig_encoding: i64,
+}
+
+pub(crate) struct IntentPackTarget {
+    cursor: i64,
+    orig_ref_bytes: Vec<u8>,
+    orig_ref_encoding: i64,
+    orig_rec_bytes: Vec<u8>,
+    orig_rec_encoding: i64,
+}
+
 pub(crate) enum AppPackKind {
-    Operations { rowids: Vec<i64> },
-    Intents { cursors: Vec<i64> },
+    Operations { targets: Vec<OpPackTarget> },
+    Intents { targets: Vec<IntentPackTarget> },
 }
 
 pub(crate) struct AppPackCandidates {
@@ -1416,6 +1432,7 @@ pub(crate) struct AppPackCandidates {
     slices: Vec<(usize, usize)>,
     stored_sum: usize,
     next_cursor: i64,
+    cursor_reset: bool,
 }
 
 pub(crate) struct PreparedAppPack {
@@ -1424,6 +1441,7 @@ pub(crate) struct PreparedAppPack {
     compressed: Option<Vec<u8>>,
     slices: Vec<(usize, usize)>,
     next_cursor: i64,
+    cursor_reset: bool,
 }
 
 /// Fetch one bounded batch of unpacked application_operations / application_intents rows.
@@ -1433,39 +1451,51 @@ pub(crate) fn fetch_app_pack_candidates(
     if conn.path().is_none_or(|p| p.is_empty()) || !has_pack_tables(conn)? {
         return Ok(None);
     }
-    let (ops_cursor, intents_cursor): (i64, i64) = conn
+    let (mut ops_cursor, mut intents_cursor): (i64, i64) = conn
         .prepare_cached(
             "SELECT ops_cursor_rowid, intents_cursor FROM content_pack_state WHERE singleton = 1",
         )?
         .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))?;
 
-    let op_rows: Vec<(i64, Vec<u8>, i64)> = {
+    // If pruning deleted the highest-rowid operations, SQLite reuses rowids below the old
+    // high-water cursor. Reset the scan start when ops_cursor exceeds the current MAX(rowid).
+    let max_op_rowid: i64 = conn
+        .prepare_cached("SELECT COALESCE(MAX(rowid), 0) FROM application_operations")?
+        .query_row([], |r| r.get(0))?;
+    let mut ops_cursor_reset = false;
+    if ops_cursor > max_op_rowid {
+        ops_cursor = 0;
+        ops_cursor_reset = true;
+    }
+
+    type OpContentRow = (i64, String, String, String, Vec<u8>, i64);
+    let op_rows: Vec<OpContentRow> = {
         let mut stmt = conn.prepare_cached(
-            "SELECT rowid, request_json, request_encoding
+            "SELECT rowid, deployment, namespace, operation, request_json, request_encoding
              FROM application_operations
              WHERE rowid > ?1 AND request_encoding IN (0, 1, 2, 3)
              ORDER BY rowid ASC LIMIT 1024",
         )?;
         stmt.query_map([ops_cursor], |r| {
-            let raw = match r.get_ref(1)? {
+            let raw = match r.get_ref(4)? {
                 rusqlite::types::ValueRef::Blob(b) | rusqlite::types::ValueRef::Text(b) => {
                     b.to_vec()
                 }
                 _ => Vec::new(),
             };
-            Ok((r.get(0)?, raw, r.get(2)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, raw, r.get(5)?))
         })?
         .collect::<rusqlite::Result<_>>()?
     };
     if op_rows.len() >= 64 {
         let mut raw_buf = Vec::new();
         let mut slices = Vec::new();
-        let mut rowids = Vec::new();
+        let mut targets = Vec::new();
         let mut stored_sum = 0usize;
         let mut next_cursor = ops_cursor;
-        for (rowid, bytes, enc) in op_rows {
+        for (rowid, deployment, namespace, operation, bytes, enc) in op_rows {
             let text = super::decode_inline_text(rusqlite::types::ValueRef::Blob(&bytes), enc)?;
-            if !rowids.is_empty()
+            if !targets.is_empty()
                 && raw_buf.len().saturating_add(text.len()) > PACK_TARGET_LOGICAL_BYTES
             {
                 break;
@@ -1474,16 +1504,32 @@ pub(crate) fn fetch_app_pack_candidates(
             let off = raw_buf.len();
             raw_buf.extend_from_slice(text.as_bytes());
             slices.push((off, text.len()));
-            rowids.push(rowid);
+            targets.push(OpPackTarget {
+                deployment,
+                namespace,
+                operation,
+                orig_bytes: bytes,
+                orig_encoding: enc,
+            });
             next_cursor = rowid;
         }
         return Ok(Some(AppPackCandidates {
-            kind: AppPackKind::Operations { rowids },
+            kind: AppPackKind::Operations { targets },
             raw_buf,
             slices,
             stored_sum,
             next_cursor,
+            cursor_reset: ops_cursor_reset,
         }));
+    }
+
+    let max_intent_cursor: i64 = conn
+        .prepare_cached("SELECT COALESCE(MAX(cursor), 0) FROM application_intents")?
+        .query_row([], |r| r.get(0))?;
+    let mut intents_cursor_reset = false;
+    if intents_cursor > max_intent_cursor {
+        intents_cursor = 0;
+        intents_cursor_reset = true;
     }
 
     type IntentContentRow = (i64, Vec<u8>, i64, Vec<u8>, i64);
@@ -1514,7 +1560,7 @@ pub(crate) fn fetch_app_pack_candidates(
     if intent_rows.len() >= 64 {
         let mut raw_buf = Vec::new();
         let mut slices = Vec::new();
-        let mut cursors = Vec::new();
+        let mut targets = Vec::new();
         let mut stored_sum = 0usize;
         let mut next_cursor = intents_cursor;
         for (cursor, b1, e1, b2, e2) in intent_rows {
@@ -1528,7 +1574,7 @@ pub(crate) fn fetch_app_pack_candidates(
                 rusqlite::types::ValueRef::Blob(&b2),
                 e2,
             )?;
-            if !cursors.is_empty()
+            if !targets.is_empty()
                 && raw_buf.len().saturating_add(t1.len() + t2.len()) > PACK_TARGET_LOGICAL_BYTES
             {
                 break;
@@ -1540,15 +1586,22 @@ pub(crate) fn fetch_app_pack_candidates(
             let o2 = raw_buf.len();
             raw_buf.extend_from_slice(t2.as_bytes());
             slices.push((o2, t2.len()));
-            cursors.push(cursor);
+            targets.push(IntentPackTarget {
+                cursor,
+                orig_ref_bytes: b1,
+                orig_ref_encoding: e1,
+                orig_rec_bytes: b2,
+                orig_rec_encoding: e2,
+            });
             next_cursor = cursor;
         }
         return Ok(Some(AppPackCandidates {
-            kind: AppPackKind::Intents { cursors },
+            kind: AppPackKind::Intents { targets },
             raw_buf,
             slices,
             stored_sum,
             next_cursor,
+            cursor_reset: intents_cursor_reset,
         }));
     }
 
@@ -1567,55 +1620,124 @@ pub(crate) fn build_app_pack(candidates: AppPackCandidates) -> Result<PreparedAp
         compressed: worth_packing.then_some(comp),
         slices: candidates.slices,
         next_cursor: candidates.next_cursor,
+        cursor_reset: candidates.cursor_reset,
     })
 }
 
-/// Commit a pre-compressed app-table pack on the SQLite writer thread.
+/// Commit a pre-compressed app-table pack on the SQLite writer thread using full primary-key
+/// and original-value CAS so concurrent deletion + SQLite rowid reuse can never overwrite a
+/// newly inserted operation, and zero-match CAS never leaves an orphan owned_by_apps=1 pack.
 pub(crate) fn apply_app_pack(
     conn: &mut Connection,
     prepared: PreparedAppPack,
 ) -> Result<(), StoreError> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     match prepared.kind {
-        AppPackKind::Operations { rowids } => {
+        AppPackKind::Operations { targets } => {
+            let total = targets.len();
             if let Some(comp) = &prepared.compressed {
                 let ptrs = insert_app_pack(&tx, prepared.logical_bytes, comp, &prepared.slices)?;
-                let mut upd = tx.prepare_cached(
-                    "UPDATE application_operations SET request_json = ?1, request_encoding = ?2
-                     WHERE rowid = ?3 AND request_encoding != 4",
-                )?;
-                for (rowid, ptr) in rowids.into_iter().zip(ptrs) {
-                    upd.execute(params![ptr.as_slice(), ENCODING_PACKED, rowid])?;
+                let pack_id = PackPointer::decode(&ptrs[0])?.pack_id;
+                let mut applied = 0usize;
+                {
+                    let mut upd = tx.prepare_cached(
+                        "UPDATE application_operations
+                         SET request_json = ?1, request_encoding = ?2, request_pack_id = ?3
+                         WHERE deployment = ?4 AND namespace = ?5 AND operation = ?6
+                           AND request_encoding = ?7 AND CAST(request_json AS BLOB) = ?8",
+                    )?;
+                    for (target, ptr) in targets.into_iter().zip(ptrs) {
+                        applied += upd.execute(params![
+                            ptr.as_slice(),
+                            ENCODING_PACKED,
+                            pack_id,
+                            &target.deployment,
+                            &target.namespace,
+                            &target.operation,
+                            target.orig_encoding,
+                            target.orig_bytes.as_slice(),
+                        ])?;
+                    }
+                }
+                if applied == 0 {
+                    // Every target row was deleted or replaced concurrently; drop the
+                    // uncommitted orphan pack immediately inside the same transaction.
+                    tx.prepare_cached(
+                        "DELETE FROM content_packs WHERE id = ?1 AND owned_by_apps = 1",
+                    )?
+                    .execute([pack_id])?;
+                } else if applied.saturating_mul(2) < total {
+                    tx.prepare_cached(
+                        "INSERT OR IGNORE INTO application_pack_gc_candidates(pack_id) VALUES (?1)",
+                    )?
+                    .execute([pack_id])?;
                 }
             }
-            tx.execute(
-                "UPDATE content_pack_state SET ops_cursor_rowid = MAX(ops_cursor_rowid, ?1) WHERE singleton = 1",
-                [prepared.next_cursor],
-            )?;
+            if prepared.cursor_reset {
+                tx.execute(
+                    "UPDATE content_pack_state SET ops_cursor_rowid = ?1 WHERE singleton = 1",
+                    [prepared.next_cursor],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE content_pack_state SET ops_cursor_rowid = MAX(ops_cursor_rowid, ?1) WHERE singleton = 1",
+                    [prepared.next_cursor],
+                )?;
+            }
         }
-        AppPackKind::Intents { cursors } => {
+        AppPackKind::Intents { targets } => {
+            let total = targets.len();
             if let Some(comp) = &prepared.compressed {
                 let ptrs = insert_app_pack(&tx, prepared.logical_bytes, comp, &prepared.slices)?;
-                let mut upd = tx.prepare_cached(
-                    "UPDATE application_intents
-                     SET reference_json = ?1, reference_encoding = ?2,
-                         recovery_json = ?3, recovery_encoding = ?4
-                     WHERE cursor = ?5 AND (reference_encoding != 4 OR recovery_encoding != 4)",
-                )?;
-                for (idx, cursor) in cursors.into_iter().enumerate() {
-                    upd.execute(params![
-                        ptrs[idx * 2].as_slice(),
-                        ENCODING_PACKED,
-                        ptrs[idx * 2 + 1].as_slice(),
-                        ENCODING_PACKED,
-                        cursor,
-                    ])?;
+                let pack_id = PackPointer::decode(&ptrs[0])?.pack_id;
+                let mut applied = 0usize;
+                {
+                    let mut upd = tx.prepare_cached(
+                        "UPDATE application_intents
+                         SET reference_json = ?1, reference_encoding = ?2, reference_pack_id = ?3,
+                             recovery_json = ?4, recovery_encoding = ?5, recovery_pack_id = ?3
+                         WHERE cursor = ?6
+                           AND reference_encoding = ?7 AND CAST(reference_json AS BLOB) = ?8
+                           AND recovery_encoding = ?9 AND CAST(recovery_json AS BLOB) = ?10",
+                    )?;
+                    for (idx, target) in targets.into_iter().enumerate() {
+                        applied += upd.execute(params![
+                            ptrs[idx * 2].as_slice(),
+                            ENCODING_PACKED,
+                            pack_id,
+                            ptrs[idx * 2 + 1].as_slice(),
+                            ENCODING_PACKED,
+                            target.cursor,
+                            target.orig_ref_encoding,
+                            target.orig_ref_bytes.as_slice(),
+                            target.orig_rec_encoding,
+                            target.orig_rec_bytes.as_slice(),
+                        ])?;
+                    }
+                }
+                if applied == 0 {
+                    tx.prepare_cached(
+                        "DELETE FROM content_packs WHERE id = ?1 AND owned_by_apps = 1",
+                    )?
+                    .execute([pack_id])?;
+                } else if applied.saturating_mul(2) < total {
+                    tx.prepare_cached(
+                        "INSERT OR IGNORE INTO application_pack_gc_candidates(pack_id) VALUES (?1)",
+                    )?
+                    .execute([pack_id])?;
                 }
             }
-            tx.execute(
-                "UPDATE content_pack_state SET intents_cursor = MAX(intents_cursor, ?1) WHERE singleton = 1",
-                [prepared.next_cursor],
-            )?;
+            if prepared.cursor_reset {
+                tx.execute(
+                    "UPDATE content_pack_state SET intents_cursor = ?1 WHERE singleton = 1",
+                    [prepared.next_cursor],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE content_pack_state SET intents_cursor = MAX(intents_cursor, ?1) WHERE singleton = 1",
+                    [prepared.next_cursor],
+                )?;
+            }
         }
     }
     tx.commit().map_err(StoreError::CommitUnknown)?;
@@ -2560,5 +2682,143 @@ mod tests {
             None
         );
         assert!(empty_out.is_empty());
+    }
+
+    #[test]
+    fn app_pack_cas_prevents_rowid_reuse_corruption_and_zero_match_orphan_packs() {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("app_pack_cas.sqlite");
+        let mut conn = Connection::open(&db_path).unwrap();
+        conn.pragma_update(None, "foreign_keys", true).unwrap();
+        crate::migration::run(&conn, crate::ROOT_MIGRATIONS).unwrap();
+        crate::content::register_sql_functions(&conn).unwrap();
+
+        conn.execute(
+            "INSERT INTO application_operation_contracts(digest, contract_json, contract_encoding)
+             VALUES ('d1', CAST('{}' AS BLOB), 0)",
+            [],
+        )
+        .unwrap();
+
+        // Insert 64 compressible operations so fetch_app_pack_candidates selects them.
+        {
+            let tx = conn.transaction().unwrap();
+            for i in 0..64usize {
+                let req = format!(r#"{{"kind":"old","idx":{i},"pad":"{}"}}"#, "a".repeat(512));
+                tx.execute(
+                    r#"INSERT INTO application_operations(
+                         deployment, namespace, operation, source_revision,
+                         request_json, request_encoding, outcome_content_id,
+                         outcome_json, cleanup_json, contract_digest
+                     ) VALUES ('dep', '["ns"]', ?1, 1, CAST(?2 AS BLOB), 0, NULL,
+                               '{"kind":"returned","resultVersion":1}', '{"kind":"confirmed"}', 'd1')"#,
+                    params![format!("old-op-{i}"), req],
+                )
+                .unwrap();
+            }
+            tx.commit().unwrap();
+        }
+
+        // Snapshot candidates before concurrent deletion + rowid reuse.
+        let candidates = fetch_app_pack_candidates(&conn)
+            .unwrap()
+            .expect("64 unpacked operations must form an app pack candidate");
+        let prepared_all_deleted = build_app_pack(candidates).unwrap();
+
+        // Also capture a second snapshot where only the highest rowid is deleted & reused.
+        let candidates2 = fetch_app_pack_candidates(&conn).unwrap().unwrap();
+        let prepared_reused_max = build_app_pack(candidates2).unwrap();
+
+        // Delete the highest-rowid row (old-op-63) and insert a brand-new operation that
+        // SQLite assigns the exact same reused rowid!
+        let max_rowid_before: i64 = conn
+            .query_row(
+                "SELECT rowid FROM application_operations WHERE operation = 'old-op-63'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "DELETE FROM application_operations WHERE operation = 'old-op-63'",
+            [],
+        )
+        .unwrap();
+        let brand_new_req = format!(r#"{{"kind":"BRAND_NEW","pad":"{}"}}"#, "z".repeat(512));
+        conn.execute(
+            r#"INSERT INTO application_operations(
+                 deployment, namespace, operation, source_revision,
+                 request_json, request_encoding, outcome_content_id,
+                 outcome_json, cleanup_json, contract_digest
+             ) VALUES ('dep', '["ns"]', 'brand-new-op', 1, CAST(?1 AS BLOB), 0, NULL,
+                       '{"kind":"unresolved"}', '{"kind":"unconfirmed"}', 'd1')"#,
+            [&brand_new_req],
+        )
+        .unwrap();
+        let reused_rowid: i64 = conn
+            .query_row(
+                "SELECT rowid FROM application_operations WHERE operation = 'brand-new-op'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            reused_rowid, max_rowid_before,
+            "SQLite must reuse highest rowid"
+        );
+
+        // Apply the stale snapshot prepared BEFORE rowid reuse.
+        apply_app_pack(&mut conn, prepared_reused_max).unwrap();
+
+        // The newly inserted operation at the reused rowid must remain completely intact!
+        let (stored_bytes, stored_enc, stored_pack_id): (Vec<u8>, i64, Option<i64>) = conn
+            .query_row(
+                "SELECT request_json, request_encoding, request_pack_id
+                 FROM application_operations WHERE operation = 'brand-new-op'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(stored_enc, 0);
+        assert_eq!(stored_pack_id, None);
+        assert_eq!(std::str::from_utf8(&stored_bytes).unwrap(), brand_new_req);
+
+        // Meanwhile old-op-0 was packed AND has request_pack_id populated.
+        let (p0_enc, p0_pid): (i64, Option<i64>) = conn
+            .query_row(
+                "SELECT request_encoding, request_pack_id
+                 FROM application_operations WHERE operation = 'old-op-0'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(p0_enc, ENCODING_PACKED);
+        assert!(p0_pid.is_some());
+
+        // Now delete ALL old rows and replay prepared_all_deleted (0 CAS matches):
+        // must NOT commit an orphan owned_by_apps = 1 pack!
+        let packs_before: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM content_packs WHERE owned_by_apps = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "DELETE FROM application_operations WHERE operation LIKE 'old-op-%'",
+            [],
+        )
+        .unwrap();
+        apply_app_pack(&mut conn, prepared_all_deleted).unwrap();
+        let packs_after: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM content_packs WHERE owned_by_apps = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            packs_after, packs_before,
+            "zero-match apply_app_pack must not leak an orphan owned_by_apps=1 pack"
+        );
     }
 }

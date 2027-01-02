@@ -104256,6 +104256,18 @@ export const contracts: {
                     format: 'uint64',
                     minimum: 0,
                   },
+                  serverMirrorBytes: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                    default: 0,
+                  },
+                  peripheralManagedBytes: {
+                    type: 'integer',
+                    format: 'uint64',
+                    minimum: 0,
+                    default: 0,
+                  },
                   updatesCacheBytes: {
                     type: 'integer',
                     format: 'uint64',
@@ -104325,6 +104337,8 @@ export const contracts: {
                   'dbstatPending',
                   'configBytes',
                   'clientStateBytes',
+                  'serverMirrorBytes',
+                  'peripheralManagedBytes',
                   'updatesCacheBytes',
                   'updatesCacheFiles',
                   'hostLogsBytes',

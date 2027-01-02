@@ -37,6 +37,7 @@ impl Lifecycle {
     pub(super) async fn start(
         log: Arc<EventLog>,
         gates: Arc<gates::Gates>,
+        compact_lock: Arc<tokio::sync::Mutex<()>>,
     ) -> Result<Self, StoreError> {
         let (ready, started) = tokio::sync::oneshot::channel();
         let (done, closed) = tokio::sync::oneshot::channel();
@@ -79,7 +80,12 @@ impl Lifecycle {
                             }
                         };
                         let (_, result) = futures_util::future::join(
-                            material::maintain(&log, recovered, gates.cancellation()),
+                            material::maintain(
+                                &log,
+                                &compact_lock,
+                                recovered,
+                                gates.cancellation(),
+                            ),
                             shutdown,
                         ).await;
                         result

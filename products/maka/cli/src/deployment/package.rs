@@ -165,3 +165,98 @@ fn stage_one(directory: &Path, source: &Path) -> Result<(PathBuf, String), HostE
     File::open(&packages)?.sync_all()?;
     Ok((target, digest))
 }
+
+fn staged_package_digest(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("maka-")?;
+    let digest = rest
+        .strip_suffix(".service.exe")
+        .or_else(|| rest.strip_suffix(".exe"))
+        .unwrap_or(rest);
+    (digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+    .then_some(digest)
+}
+
+/// Remove superseded staged Host binaries from `directory/packages` while holding
+/// `executor.lock`, strictly preserving `active_sha256` (and its Windows service
+/// companion) as well as the currently running executable.
+pub(super) fn prune_superseded(
+    directory: &Path,
+    active_sha256: &str,
+    lease: &maka_event_log::root::FileLease,
+) -> usize {
+    if lease.validate().is_err() {
+        return 0;
+    }
+    let packages = directory.join("packages");
+    let current_exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.canonicalize().ok());
+    let Ok(entries) = std::fs::read_dir(&packages) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(digest) = staged_package_digest(&name) else {
+            continue;
+        };
+        if digest == active_sha256 {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.file_type().is_file() {
+            continue;
+        }
+        if let Some(exe) = &current_exe
+            && path.canonicalize().ok().as_ref() == Some(exe)
+        {
+            continue;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_superseded_removes_old_packages_and_preserves_active_and_companion() {
+        let dir = tempfile::tempdir().unwrap();
+        let packages = dir.path().join("packages");
+        std::fs::create_dir_all(&packages).unwrap();
+        let lease =
+            maka_event_log::root::FileLease::acquire(&dir.path().join("executor.lock")).unwrap();
+
+        let active = "a".repeat(64);
+        let old = "b".repeat(64);
+        let active_bin = packages.join(format!("maka-{active}"));
+        let active_svc = packages.join(format!("maka-{active}.service.exe"));
+        let old_bin = packages.join(format!("maka-{old}"));
+        let old_svc = packages.join(format!("maka-{old}.service.exe"));
+        let unrelated = packages.join("README.txt");
+
+        for p in [&active_bin, &active_svc, &old_bin, &old_svc, &unrelated] {
+            std::fs::write(p, b"bin").unwrap();
+        }
+
+        let removed = prune_superseded(dir.path(), &active, &lease);
+        assert_eq!(removed, 2);
+        assert!(active_bin.exists());
+        assert!(active_svc.exists());
+        assert!(unrelated.exists());
+        assert!(!old_bin.exists());
+        assert!(!old_svc.exists());
+    }
+}

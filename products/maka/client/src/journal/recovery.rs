@@ -28,7 +28,7 @@ pub(super) const SETTINGS: &str = concat!(
     " AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND abandoned=0 ORDER BY rowid DESC"
 );
 
-pub(super) const INDEXES: [(&str, &str, &str); 3] = [
+pub(super) const INDEXES: [(&str, &str, &str); 5] = [
     (
         "operations_pending",
         "CREATE INDEX IF NOT EXISTS operations_pending ON operations(domain,deployment,draft_owner) WHERE (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND abandoned=0",
@@ -43,5 +43,15 @@ pub(super) const INDEXES: [(&str, &str, &str); 3] = [
         "operations_pending_terminals",
         "CREATE INDEX IF NOT EXISTS operations_pending_terminals ON operations(domain,deployment,json_extract(context,'$.sessionId')) WHERE draft_owner IS NULL AND json_extract(context,'$.endpoint')='terminal' AND json_extract(context,'$.method') IN ('start','stop','control','release') AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND abandoned=0",
         "DROP INDEX operations_pending_terminals",
+    ),
+    (
+        "operations_pending_ui",
+        "CREATE INDEX IF NOT EXISTS operations_pending_ui ON operations(domain,deployment,json_extract(context,'$.correlation.instance')) WHERE json_extract(context,'$.correlation.kind')='ui' AND (receipt IS NULL OR json_extract(receipt,'$.outcome.kind') IN ('unresolved','unknown') OR json_extract(receipt,'$.cleanup.kind') != 'confirmed') AND abandoned=0",
+        "DROP INDEX operations_pending_ui",
+    ),
+    (
+        "operations_settled",
+        "CREATE INDEX IF NOT EXISTS operations_settled ON operations(settled_at) WHERE settled_at IS NOT NULL",
+        "DROP INDEX operations_settled",
     ),
 ];

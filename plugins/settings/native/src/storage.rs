@@ -793,6 +793,10 @@ pub struct OverviewDetails {
     pub dbstat_pending: bool,
     pub config_bytes: u64,
     pub client_state_bytes: u64,
+    #[serde(default)]
+    pub server_mirror_bytes: u64,
+    #[serde(default)]
+    pub peripheral_managed_bytes: u64,
     pub updates_cache_bytes: u64,
     pub updates_cache_files: u64,
     pub host_logs_bytes: u64,
@@ -1581,6 +1585,8 @@ pub async fn cleanup(
 struct FilesystemScan {
     config_bytes: u64,
     client_state_bytes: u64,
+    server_mirror_bytes: u64,
+    peripheral_managed_bytes: u64,
     updates_cache_bytes: u64,
     updates_cache_files: u64,
     host_logs_bytes: u64,
@@ -1629,6 +1635,8 @@ struct RawWorktreeDirScan {
 struct RawFilesystemScan {
     config_bytes: u64,
     client_state_bytes: u64,
+    server_mirror_bytes: u64,
+    peripheral_managed_bytes: u64,
     updates_cache_bytes: u64,
     updates_cache_files: u64,
     host_logs_bytes: u64,
@@ -1729,9 +1737,24 @@ fn scan_filesystem_raw(
 
     let client_state_bytes = directory_bytes(&root_path.join("clients"));
 
+    let mirror_checkpoint_bytes: u64 = [
+        "mirror-sync-checkpoint.sqlite",
+        "mirror-sync-checkpoint.sqlite-wal",
+        "mirror-sync-checkpoint.sqlite-shm",
+        "mirror-sync-checkpoint.sqlite-journal",
+        "mirror-sync-checkpoint.json",
+    ]
+    .iter()
+    .map(|name| regular_file_bytes(&root_path.join(name)))
+    .sum();
+    let server_mirror_bytes =
+        directory_bytes(&root_path.join("maka-server")).saturating_add(mirror_checkpoint_bytes);
+
     let updates_dir = std::env::temp_dir().join("maka-updates");
     let (updates_cache_bytes, updates_cache_files) = scan_updates_cache(&updates_dir);
     let (host_logs_bytes, host_logs_files) = scan_host_logs(owner);
+
+    let peripheral_managed_bytes = scan_peripheral_managed_bytes(owner, host_logs_bytes);
 
     let wt_root = root_path.join("subagent-worktrees");
     let worktree_dirs = scan_worktree_dirs_parallel(&wt_root, false, false);
@@ -1753,6 +1776,8 @@ fn scan_filesystem_raw(
     RawFilesystemScan {
         config_bytes,
         client_state_bytes,
+        server_mirror_bytes,
+        peripheral_managed_bytes,
         updates_cache_bytes,
         updates_cache_files,
         host_logs_bytes,
@@ -1834,6 +1859,8 @@ fn finalize_filesystem_scan(
     FilesystemScan {
         config_bytes: raw.config_bytes,
         client_state_bytes: raw.client_state_bytes,
+        server_mirror_bytes: raw.server_mirror_bytes,
+        peripheral_managed_bytes: raw.peripheral_managed_bytes,
         updates_cache_bytes: raw.updates_cache_bytes,
         updates_cache_files: raw.updates_cache_files,
         host_logs_bytes: raw.host_logs_bytes,
@@ -1913,6 +1940,8 @@ fn assemble_overview(
     let total_bytes = runtime_total_bytes
         .saturating_add(fs_scan.config_bytes)
         .saturating_add(fs_scan.client_state_bytes)
+        .saturating_add(fs_scan.server_mirror_bytes)
+        .saturating_add(fs_scan.peripheral_managed_bytes)
         .saturating_add(fs_scan.updates_cache_bytes)
         .saturating_add(fs_scan.host_logs_bytes)
         .saturating_add(worktrees_bytes)
@@ -1943,7 +1972,9 @@ fn assemble_overview(
     let database_core_bytes = system_bytes
         .saturating_sub(system_reclaimable_bytes)
         .saturating_sub(fs_scan.config_bytes)
-        .saturating_sub(fs_scan.client_state_bytes);
+        .saturating_sub(fs_scan.client_state_bytes)
+        .saturating_sub(fs_scan.server_mirror_bytes)
+        .saturating_sub(fs_scan.peripheral_managed_bytes);
 
     let reclaimable_safe_bytes = db_reclaimable_bytes
         .saturating_add(fs_scan.updates_cache_bytes)
@@ -2024,6 +2055,8 @@ fn assemble_overview(
             dbstat_pending,
             config_bytes: fs_scan.config_bytes,
             client_state_bytes: fs_scan.client_state_bytes,
+            server_mirror_bytes: fs_scan.server_mirror_bytes,
+            peripheral_managed_bytes: fs_scan.peripheral_managed_bytes,
             updates_cache_bytes: fs_scan.updates_cache_bytes,
             updates_cache_files: fs_scan.updates_cache_files,
             host_logs_bytes: fs_scan.host_logs_bytes,
@@ -2666,6 +2699,28 @@ fn is_root_id_dir_name(name: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+fn scan_peripheral_managed_bytes(
+    owner: &maka_event_log::root::RootOwner,
+    already_counted_host_logs_bytes: u64,
+) -> u64 {
+    let ownership_bytes = owner.lock_path().parent().map(directory_bytes).unwrap_or(0);
+    let deployments_bytes = owner
+        .lock_path()
+        .parent()
+        .and_then(Path::parent)
+        .map(|parent| directory_bytes(&parent.join("deployments")))
+        .unwrap_or(0);
+    let control_bytes = owner
+        .control_directory()
+        .parent()
+        .map(directory_bytes)
+        .unwrap_or(0)
+        .saturating_sub(already_counted_host_logs_bytes);
+    ownership_bytes
+        .saturating_add(deployments_bytes)
+        .saturating_add(control_bytes)
+}
+
 fn scan_host_logs(owner: &maka_event_log::root::RootOwner) -> (u64, u64) {
     let (mut total_bytes, mut total_files) = maka_host_runtime::logs::Source::from_owner(owner)
         .map(|source| source.current_bytes())
@@ -3206,6 +3261,8 @@ mod host_log_storage_tests {
         let fs_scan = FilesystemScan {
             config_bytes: 8 * mib,
             client_state_bytes: 5 * mib,
+            server_mirror_bytes: 12 * mib,
+            peripheral_managed_bytes: 4 * mib,
             updates_cache_bytes: 30 * mib,
             updates_cache_files: 2,
             host_logs_bytes: 10 * mib,
@@ -3246,7 +3303,9 @@ mod host_log_storage_tests {
             + d.host_logs_bytes
             + d.database_core_bytes
             + d.config_bytes
-            + d.client_state_bytes;
+            + d.client_state_bytes
+            + d.server_mirror_bytes
+            + d.peripheral_managed_bytes;
         assert_eq!(system_detail_sum, system_cat.bytes);
 
         // When logical attribution + reclaimable space exceeds physical DB bytes (e.g. compression),
@@ -3369,7 +3428,9 @@ mod host_log_storage_tests {
             + d.host_logs_bytes
             + d.database_core_bytes
             + d.config_bytes
-            + d.client_state_bytes;
+            + d.client_state_bytes
+            + d.server_mirror_bytes
+            + d.peripheral_managed_bytes;
         assert_eq!(system_detail_sum, system_cat.bytes);
 
         // Even if a stale persisted dbstat cache still contains agent_session_archives,
@@ -3412,6 +3473,8 @@ mod host_log_storage_tests {
         let fs_scan = FilesystemScan {
             config_bytes: 8 * mib,
             client_state_bytes: 2 * mib,
+            server_mirror_bytes: 0,
+            peripheral_managed_bytes: 0,
             updates_cache_bytes: 0,
             updates_cache_files: 0,
             host_logs_bytes: 0,
@@ -3451,11 +3514,59 @@ mod host_log_storage_tests {
                 + assembled.details.host_logs_bytes
                 + assembled.details.database_core_bytes
                 + assembled.details.config_bytes
-                + assembled.details.client_state_bytes,
+                + assembled.details.client_state_bytes
+                + assembled.details.server_mirror_bytes
+                + assembled.details.peripheral_managed_bytes,
             assembled_sys.bytes
         );
 
         config.shutdown().await.unwrap();
         store.drain().await;
+    }
+
+    #[test]
+    fn scan_filesystem_raw_accounts_for_mirror_server_and_peripheral_managed_dirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root_dir = dir.path().join("root");
+        let app_support = dir.path().join("app-support");
+        let namespaces = maka_event_log::root::RootNamespaces {
+            ownership: app_support.join("state-root-owners"),
+            control: dir.path().join("runtime-hosts"),
+        };
+        let owner = maka_event_log::root::RootOwner::create(&root_dir, &namespaces).unwrap();
+
+        fs::create_dir_all(root_dir.join("maka-server")).unwrap();
+        fs::write(
+            root_dir.join("maka-server").join("mirror.sqlite"),
+            vec![1u8; 4096],
+        )
+        .unwrap();
+        fs::write(
+            root_dir.join("maka-server").join("server.sqlite"),
+            vec![2u8; 1024],
+        )
+        .unwrap();
+        fs::write(
+            root_dir.join("mirror-sync-checkpoint.sqlite"),
+            vec![3u8; 2048],
+        )
+        .unwrap();
+
+        let dep_dir = app_support.join("deployments").join("pkg-test");
+        fs::create_dir_all(&dep_dir).unwrap();
+        fs::write(dep_dir.join("maka-bin"), vec![4u8; 8192]).unwrap();
+        fs::write(
+            owner.control_directory().join("registration.json"),
+            vec![5u8; 512],
+        )
+        .unwrap();
+
+        let raw = scan_filesystem_raw(owner.canonical_path(), &owner);
+        assert_eq!(raw.server_mirror_bytes, 4096 + 1024 + 2048);
+        assert!(
+            raw.peripheral_managed_bytes >= 8192 + 512,
+            "expected deployments + runtime-hosts non-log bytes, got {}",
+            raw.peripheral_managed_bytes
+        );
     }
 }

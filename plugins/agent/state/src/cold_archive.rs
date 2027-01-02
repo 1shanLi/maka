@@ -35,7 +35,7 @@ use maka_event_log::{
     root_store::DataWriter,
     writeback::{Prepared, Statement},
 };
-pub(crate) use migration::migrate_v131;
+pub(crate) use migration::{migrate_v131, migrate_v133};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -5589,5 +5589,92 @@ mod tests {
             )
             .unwrap();
         assert!(restored_facts >= 2);
+    }
+
+    #[tokio::test]
+    async fn v133_cold_archive_operation_pins_survive_upgrade_freeze_and_thaw() {
+        let (_temp, c, owner, session, run) = offline(131).await;
+        let dep = "11111111-1111-4111-8111-111111111111";
+        let ns_uuid = "22222222-2222-4222-8222-222222222222";
+        let op = "33333333-3333-4333-8333-333333333333";
+        let ref_json = format!(
+            r#"{{"source":{{"deployment":"{dep}","revision":1}},"namespace":["{ns_uuid}"],"operation":"{op}"}}"#
+        );
+        c.execute(
+            "INSERT INTO agent_operation_pins(run,tool,reference_json) VALUES(?1,'tool-1',?2)",
+            params![run.to_string(), &ref_json],
+        )
+        .unwrap();
+
+        // Freeze at v131 (before 0133 creates agent_archive_operation_pins).
+        {
+            let tx = c.unchecked_transaction().unwrap();
+            assert!(matches!(
+                freeze_session_sync(&tx, &owner, &session, 1).unwrap(),
+                FreezeOutcome::Frozen { .. }
+            ));
+            tx.commit().unwrap();
+        }
+        let hot_after_freeze: i64 = c
+            .query_row("SELECT count(*) FROM agent_operation_pins", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(hot_after_freeze, 0);
+
+        // Upgrade through 0132 + 0133: 0133 must backfill agent_archive_operation_pins from domain 14.
+        let migrations: Vec<_> = maka_event_log::ROOT_MIGRATIONS
+            .iter()
+            .chain(crate::MIGRATIONS)
+            .copied()
+            .collect();
+        maka_event_log::migration::run(&c, &migrations).unwrap();
+
+        let cold_pins: Vec<(String, String, String)> = c
+            .prepare("SELECT deployment, namespace, operation FROM agent_archive_operation_pins")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            cold_pins,
+            vec![(dep.to_owned(), format!(r#"["{ns_uuid}"]"#), op.to_owned())]
+        );
+
+        // Thaw restores hot agent_operation_pins and cascades cold pin away.
+        thaw_archive_for_test(&c, &owner, &session).unwrap();
+        let hot_after_thaw: i64 = c
+            .query_row("SELECT count(*) FROM agent_operation_pins", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let cold_after_thaw: i64 = c
+            .query_row(
+                "SELECT count(*) FROM agent_archive_operation_pins",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hot_after_thaw, 1);
+        assert_eq!(cold_after_thaw, 0);
+
+        // Re-freeze at v133 populates agent_archive_operation_pins live inside EncodedArchive::publish.
+        {
+            let tx = c.unchecked_transaction().unwrap();
+            assert!(matches!(
+                freeze_session_sync(&tx, &owner, &session, 1).unwrap(),
+                FreezeOutcome::Frozen { .. }
+            ));
+            tx.commit().unwrap();
+        }
+        let cold_after_refreeze: i64 = c
+            .query_row(
+                "SELECT count(*) FROM agent_archive_operation_pins WHERE deployment=?1 AND namespace=?2 AND operation=?3",
+                params![dep, format!(r#"["{ns_uuid}"]"#), op],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cold_after_refreeze, 1);
     }
 }

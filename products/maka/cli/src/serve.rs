@@ -442,6 +442,41 @@ async fn listen_with_routing(
     log_source: Option<maka_host_runtime::logs::Source>,
 ) -> Result<(), HostError> {
     let host = &product.host;
+    if let (Some(ownership), Some(control)) = (
+        host.root_owner().lock_path().parent(),
+        host.root_owner().control_directory().parent(),
+    ) {
+        let namespaces = maka_event_log::root::RootNamespaces {
+            ownership: ownership.to_path_buf(),
+            control: control.to_path_buf(),
+        };
+        let active_root_id = host.root_id().to_owned();
+        tokio::task::spawn_blocking(move || {
+            let mut bounded_logs = 0usize;
+            let report = maka_event_log::root::sweep_stale_peripheral_state_with(
+                &namespaces,
+                &active_root_id,
+                maka_event_log::root::STALE_PERIPHERAL_MAX_AGE,
+                |root_id| {
+                    if let Ok(source) =
+                        maka_host_runtime::logs::Source::for_root(root_id, &namespaces)
+                        && let Ok(true) =
+                            source.maintain_with_limit(maka_host_runtime::logs::MAX_CAPTURE_BYTES)
+                    {
+                        bounded_logs += 1;
+                    }
+                },
+            );
+            if report.cleaned_control_artifacts > 0 || bounded_logs > 0 {
+                log::info!(
+                    "swept stale peripheral state: artifacts={}, bounded_logs={}, reclaimed_bytes={}",
+                    report.cleaned_control_artifacts,
+                    bounded_logs,
+                    report.reclaimed_bytes,
+                );
+            }
+        });
+    }
     let (sender, ingress) = HostPeerTransport::ingress();
     let control = host.remote_access_commands()?;
     let serving = host.serve_with_peers(

@@ -163,10 +163,11 @@ async fn raw_body_semantics_preserve_revisions_unknown_fields_and_original_json_
     );
     let db = rusqlite::Connection::open(owner.canonical_path().join("configuration-rust.sqlite"))
         .unwrap();
-    let stored: String = db
+    let stored_blob: Vec<u8> = db
         .query_row("SELECT body FROM public_catalog", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(stored, raw);
+    let decoded = zstd::stream::decode_all(stored_blob.as_slice()).unwrap();
+    assert_eq!(String::from_utf8(decoded).unwrap(), raw);
     row.body =
         PublicCatalogBody::from_json(r#"{"future":{"a":1,"b":2},"data":[],"unknown":1}"#.into())
             .unwrap();
@@ -198,12 +199,10 @@ async fn raw_body_semantics_preserve_revisions_unknown_fields_and_original_json_
             .unwrap(),
         3
     );
-    // SQLite json_valid accepts lone surrogates, but Value always rejects them.
-    db.execute(
-        "UPDATE public_catalog SET body = ?",
-        [r#"{"unknown":"\ud800","unknown":null}"#],
-    )
-    .unwrap();
+    // Compressed payloads containing lone surrogates must still be rejected by Value parsing.
+    let bad_blob = zstd::bulk::compress(br#"{"unknown":"\ud800","unknown":null}"#, 3).unwrap();
+    db.execute("UPDATE public_catalog SET body = ?", [bad_blob.as_slice()])
+        .unwrap();
     assert!(store.public_catalog().await.is_err());
     assert!(
         store

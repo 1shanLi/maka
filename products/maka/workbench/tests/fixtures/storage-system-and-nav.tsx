@@ -39,9 +39,17 @@ function makeOverview(opts: { cleaned: boolean; dbstatPending?: boolean }) {
   const logsBytes = opts.cleaned ? 0 : 10 * MIB;
   const configBytes = 8 * MIB;
   const clientStateBytes = 5 * MIB;
+  const serverMirrorBytes = 4 * MIB;
+  const peripheralManagedBytes = 3 * MIB;
   const databaseCoreBytes = Math.round(6.26 * GIB);
   const systemReclaimable = walBytes + freelistBytes + updatesBytes + logsBytes;
-  const systemBytes = systemReclaimable + databaseCoreBytes + configBytes + clientStateBytes;
+  const systemBytes =
+    systemReclaimable +
+    databaseCoreBytes +
+    configBytes +
+    clientStateBytes +
+    serverMirrorBytes +
+    peripheralManagedBytes;
   const conversationsBytes = 400 * MIB;
 
   return {
@@ -114,6 +122,8 @@ function makeOverview(opts: { cleaned: boolean; dbstatPending?: boolean }) {
       dbstatPending: Boolean(opts.dbstatPending),
       configBytes,
       clientStateBytes,
+      serverMirrorBytes,
+      peripheralManagedBytes,
       updatesCacheBytes: updatesBytes,
       updatesCacheFiles: opts.cleaned ? 0 : 2,
       hostLogsBytes: logsBytes,
