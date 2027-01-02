@@ -72,15 +72,15 @@ import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();
 
-import { DraftQuotes } from '../../../../../../plugins/agent/composer/ui/DraftQuotes';
+import { DraftQuotes } from '../../../../../../plugins/shared/ui/DraftQuotes';
 import { Icon, isIconName } from '../../../app/Icon';
-import { ReviewBatchBar } from '../../../app/ReviewComposer';
-import { createReviewStore } from '../../../app/reviewState';
-import { RoomMembersModal } from '../../../app/RoomPanels';
-import { RoomReactionStrip } from '../../../app/RoomReactions';
-import { SidebarStatusMark } from '../../../app/SidebarStatusMark';
-import { SpecProblem } from '../../../app/spec/SpecProblem';
-import { SidebarToggle } from '../../../app/WorkbenchHeader';
+import { ReviewBatchBar } from '../../../../../../plugins/workspace/workspace-files/ui/ReviewComposer';
+import { createReviewStore } from '../../../../../../plugins/workspace/workspace-files/ui/reviewState';
+import { RoomMembersModal } from '../../../../../../plugins/agent/conversations/ui/RoomPanels';
+import { RoomReactionStrip } from '../../../../../../plugins/agent/conversations/ui/RoomReactions';
+import { SidebarStatusMark } from '../../../../../../plugins/agent/conversations/ui/SidebarStatusMark';
+import { SpecProblem } from '../../../../../../plugins/shared/ui/spec/SpecProblem';
+import { SidebarToggle } from '../../../../../../plugins/agent/conversations/ui/WorkbenchHeader';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

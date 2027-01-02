@@ -18,7 +18,10 @@
  */
 
 import type { ThinkingLevel } from '../../../../../packages/plugin-sdk/src/generated/runtime';
-import { routeKey, selectionForChoice } from '../../../workbench/app/modelSelectionCore.ts';
+import {
+  routeKey,
+  selectionForChoice,
+} from '../../../../../plugins/shared/ui/modelSelectionCore.ts';
 import type { AgentBackendPreference } from '../bridge';
 import type { ModelChoice } from './modelMenu';
 import type { RoleBackend } from './settings/roles';

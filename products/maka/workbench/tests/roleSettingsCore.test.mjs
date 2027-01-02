@@ -23,7 +23,7 @@ import {
   isRoleDisabled,
   partitionRolesByScope,
   visibleRoomRoles,
-} from '../app/roleSettingsCore.ts';
+} from '../../../../plugins/shared/roleSettingsCore.ts';
 
 function role(slug, scope, kind, overridden = false) {
   return {

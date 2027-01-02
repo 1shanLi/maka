@@ -58,22 +58,33 @@ import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();
 
-import { BakaChoiceCard } from '../../../app/BakaChoiceCard';
-import type { BakaChoicePromptLike } from '../../../app/bakaChoicesCore';
-import { BakaRestart } from '../../../app/BakaRestart';
-import { BakaMemberStrip, BakaTaskActions } from '../../../app/BakaTaskHeader';
-import { defaultBakaAppearance } from '../../../app/bakaAppearance';
-import type { BakaWorkbench, WorkItem } from '../../../app/bakaWorkbench';
-import { ComputerSwitcher } from '../../../app/ComputerFilterPopover';
-import { SidebarNavRow, WslActivationPanel } from '../../../app/ComputerModals';
-import { HostProvider, type Host } from '../../../app/host';
+import { BakaChoiceCard } from '../../../../../../plugins/agent/conversations/ui/BakaChoiceCard';
+import type { BakaChoicePromptLike } from '../../../../../../plugins/shared/bakaChoicesCore';
+import { BakaRestart } from '../../../../../../plugins/agent/conversations/ui/BakaRestart';
+import {
+  BakaMemberStrip,
+  BakaTaskActions,
+} from '../../../../../../plugins/agent/conversations/ui/BakaTaskHeader';
+import { defaultBakaAppearance } from '../../../../../../plugins/shared/ui/bakaAppearance';
+import type { BakaWorkbench, WorkItem } from '../../../../../../plugins/shared/ui/bakaWorkbench';
+import { ComputerSwitcher } from '../../../../../../plugins/agent/conversations/ui/ComputerFilterPopover';
+import {
+  SidebarNavRow,
+  WslActivationPanel,
+} from '../../../../../../plugins/agent/conversations/ui/ComputerModals';
+import { HostProvider, type Host } from '../../../../../../plugins/shared/ui/host';
 import { Icon, isIconName } from '../../../app/Icon';
-import { HeroMark, QuickFooter, QuickRow, QuickSectionTitle } from '../../../app/QuickBar';
-import { RoomHomeLabel } from '../../../app/RoomAgentLabels';
-import { RoomAvatar } from '../../../app/RoomAvatar';
-import { RoomInviteCard } from '../../../app/RoomInviteCard';
-import { RoomScheduledPanel } from '../../../app/RoomSchedules';
-import type { RootInfo, WslEnvironmentInfo } from '../../../app/scopedRoots';
+import {
+  HeroMark,
+  QuickFooter,
+  QuickRow,
+  QuickSectionTitle,
+} from '../../../../../../plugins/shared/ui/QuickBar';
+import { RoomHomeLabel } from '../../../../../../plugins/agent/conversations/ui/RoomAgentLabels';
+import { RoomAvatar } from '../../../../../../plugins/agent/conversations/ui/RoomAvatar';
+import { RoomInviteCard } from '../../../../../../plugins/shared/ui/RoomInviteCard';
+import { RoomScheduledPanel } from '../../../../../../plugins/agent/conversations/ui/RoomSchedules';
+import type { RootInfo, WslEnvironmentInfo } from '../../../../../../plugins/shared/ui/scopedRoots';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

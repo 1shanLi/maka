@@ -34,20 +34,20 @@ import {
   type JSX,
 } from 'nsh';
 
-import { initializeAppearance } from '../workbench/app/appearance';
-import { PANEL_INSET } from '../workbench/app/chrome';
-import { initializeComposerToolbar } from '../workbench/app/composerToolbar';
+import { initializeAppearance } from '../../../plugins/shared/ui/appearance';
+import { PANEL_INSET } from '../../../plugins/shared/ui/chrome';
+import { initializeComposerToolbar } from '../../../plugins/shared/ui/composerToolbar';
 import { Icon } from '../workbench/app/Icon';
-import { currentLocale, resolveUiLocale, tr } from '../workbench/app/locale';
+import { currentLocale, resolveUiLocale, tr } from '../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../workbench/app/localeCatalog';
 import { createPlugins } from '../workbench/app/plugins/registry';
 import { PluginInstances, renderContribution } from '../workbench/app/plugins/RuntimeView';
-import { SidebarNavRow } from '../workbench/app/ComputerModals';
-import { SettingsButton } from '../workbench/app/SettingsPage';
+import { SidebarNavRow } from '../../../plugins/agent/conversations/ui/ComputerModals';
+import { SettingsButton } from '../../../plugins/shared/ui/SettingsKit';
 import {
   initializeSidebarPreferences,
   sidebarPreferences,
-} from '../workbench/app/sidebarPreferences';
+} from '../../../plugins/shared/ui/sidebarPreferences';
 import {
   Button,
   FONT_SIZES,

@@ -46,7 +46,7 @@ import {
   UiIcon,
   useUiOverlays,
 } from '@maka-agent/ui';
-import { hasOpenModalSurface } from '../../../../products/maka/workbench/app/ModalDialog';
+import { hasOpenModalSurface } from '../../../shared/ui/ModalDialog';
 import { insertPromptTemplateEdit } from '../../../shared/ui/promptTemplatesCore';
 import {
   promptHistoryDirections,
@@ -54,10 +54,10 @@ import {
   touchPromptHistoryCursor,
   type PromptHistoryCursor,
   type PromptHistorySelection,
-} from '../../../../products/maka/workbench/app/promptHistory';
-import { ProjectMcp } from '../../../../products/maka/workbench/app/ProjectMcpConsent';
+} from '../../../shared/promptHistory';
+import { ProjectMcp } from '../../../shared/ui/ProjectMcpConsent';
 import { composerHasShelf, type ComposerDetailsVisibility } from './composerShelf';
-import { sendBlockNotice } from './sendBlockNotice';
+import { sendBlockNotice } from '../../../shared/ui/sendBlockNotice';
 import { tr } from '../../../shared/ui/locale';
 import { cleanup, effect, Image, inputAction, signal, Text, untracked, View } from 'nsh';
 import { ContextMenu, Input } from 'nsh/base';
@@ -65,13 +65,10 @@ import type { JSX, ViewRef } from 'nsh';
 import { platform, windowSize } from 'nsh';
 import { keymap } from 'nsh';
 import { currentWindow, isAvailable as desktopAvailable } from 'nsh/desktop';
-import {
-  DraftAttachments,
-  StagedAttachments,
-} from '../../../../products/maka/workbench/app/Attachments';
-import { ComposerDetails } from '../../../../products/maka/workbench/app/ComposerDetails';
+import { DraftAttachments, StagedAttachments } from '../../../shared/ui/Attachments';
+import { ComposerDetails } from '../../../shared/ui/ComposerDetails';
 import { ComposerShelf, ComposerShelfRow } from '../../../shared/ui/FeedbackKit';
-import { SessionPermissionsSelect } from '../../../../products/maka/workbench/app/SessionPermissionsSelect';
+import { SessionPermissionsSelect } from '../../../shared/ui/SessionPermissionsSelect';
 import type { AgentExecution } from '../../../../packages/plugin-sdk/src/generated/runtime.js';
 import { hasComposerContent } from '../../../../packages/plugin-sdk/src/composer-view.js';
 import type {
@@ -113,17 +110,21 @@ const iconSlotOf = (t: ResolvedTheme) => {
 import { delayed } from '../../../shared/ui/delayed';
 import { LOADING_DELAY_MS, createRiseMotion, LoadingIndicator } from '../../../shared/ui/Loading';
 import { STREAM_TOKENS } from '../../../shared/streamPacing';
-import { ContextGauge } from '../../../../products/maka/workbench/app/ContextGauge';
+import { ContextGauge } from './ContextGauge';
 import {
   composerToolbar,
   NARROW_COMPOSER_TOOLBAR_WIDTH,
   ToolbarCompactProvider,
   type ComposerToolbarSlot,
 } from '../../../shared/ui/composerToolbar';
-import { FileDropHint } from '../../../../products/maka/workbench/app/FileDropHint';
-import { DraftQuotes } from './DraftQuotes';
+import { FileDropHint } from './FileDropHint';
+import { DraftQuotes } from '../../../shared/ui/DraftQuotes';
 import { ComposerCompletion, createComposerCompletion } from './ComposerCompletion';
-import { referenceEdit, validSelection, type Selection } from './composerCompletionSyntax';
+import {
+  referenceEdit,
+  validSelection,
+  type Selection,
+} from '../../../shared/composerCompletionSyntax';
 import { dictationPreferences, supportsDictation } from '../../../shared/ui/dictationPreferences';
 import {
   attachDictation,
@@ -131,13 +132,13 @@ import {
   DictationLivePreview,
   dictationRetryStatus,
   microphonePermissionKey,
-} from '../../../../products/maka/workbench/app/InlineDictation';
+} from './InlineDictation';
 import { createText, errorMessage, message, UiError } from '../../../shared/ui/text';
 import { createComposerPaste } from '../../../shared/ui/composerPaste';
-import { RichInput } from '../../../../products/maka/workbench/app/RichInput';
+import { RichInput } from '../../../shared/ui/RichInput';
 import type { ComposerEditor } from '../../../shared/ui/ComposerEditor';
 import { HeroMark } from '../../../shared/ui/QuickBar';
-import logo from '../../../../products/maka/workbench/app/assets/maka.png';
+import { useHostArtwork } from '../../../shared/ui/hostArtwork';
 
 let nextComposerToastOwner = 1;
 
@@ -837,7 +838,14 @@ export function Composer(props: ComposerViewInput<JSX.Element> & { rootId?: stri
           >
             <If when={windowSize().height >= 336}>
               {platform.idiom === 'terminal' ? (
-                <Image src={logo} style={[{ width: 32, height: 32 }, { objectFit: 'contain' }]} />
+                <If when={useHostArtwork().logo}>
+                  {(src) => (
+                    <Image
+                      src={src()}
+                      style={[{ width: 32, height: 32 }, { objectFit: 'contain' }]}
+                    />
+                  )}
+                </If>
               ) : (
                 <HeroMark testID="composer-hero-mark" size={compactWindow() ? 36 : 56} />
               )}

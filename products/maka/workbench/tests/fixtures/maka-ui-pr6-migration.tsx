@@ -48,11 +48,11 @@ import {
   type CaptureSaveAction,
 } from '../../../../../plugins/application/quick-notes/notes';
 import { SearchCapture } from '../../../../../plugins/workspace/workspace-files/ui/SearchCapture';
-import { ChoiceIndicator } from '../../app/ChoiceIndicator';
-import { ComposerToolbarSettings } from '../../app/ComposerToolbarSettings';
-import type { Host } from '../../app/host';
+import { ChoiceIndicator } from '../../../../../plugins/shared/ui/ChoiceIndicator';
+import { ComposerToolbarSettings } from '../../../../../plugins/settings/settings/ui/ComposerToolbarSettings';
+import type { Host } from '../../../../../plugins/shared/ui/host';
 import { Icon, isIconName } from '../../app/Icon';
-import { SettingsField } from '../../app/SettingsField';
+import { SettingsField } from '../../../../../plugins/shared/ui/SettingsField';
 import {
   SettingsButton,
   SettingsConfirm,
@@ -65,7 +65,7 @@ import {
   SettingsStepper,
   SettingsSwitch,
   SettingsTabs,
-} from '../../app/SettingsPage';
+} from '../../../../../plugins/shared/ui/SettingsKit';
 
 type ThemePresetId = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

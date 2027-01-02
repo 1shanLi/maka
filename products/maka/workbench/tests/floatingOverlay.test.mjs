@@ -19,11 +19,14 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerMediaOpener, openMediaInStage } from '../app/viewers/mediaOpener.ts';
+import {
+  registerMediaOpener,
+  openMediaInStage,
+} from '../../../../plugins/shared/ui/viewers/mediaOpener.ts';
 import { contrast, compositeOver } from '../../../../packages/maka-ui/src/tokens/color.ts';
 import { defaultRuntimePalette } from '../../../../packages/maka-ui/src/tokens/look.ts';
-import { sameShortcut, typingShortcut } from '../app/quick-commands.ts';
-import { bakaCapsuleColors } from '../app/bakaCapsuleLayout.ts';
+import { sameShortcut, typingShortcut } from '../../../../plugins/shared/quick-commands.ts';
+import { bakaCapsuleColors } from '../../../../plugins/agent/conversations/ui/bakaCapsuleLayout.ts';
 import {
   applyDesktopOverlayState,
   clearPlacementCooldown,
@@ -38,7 +41,7 @@ import {
   resolveFloatingCapsuleVisibility,
   settleDesktopOverlayExpansion,
   solveOverlay,
-} from '../app/floating/FloatingOverlayController.ts';
+} from '../../../../plugins/shared/ui/floating/FloatingOverlayController.ts';
 
 const bounds = (x, y, width, height) => ({ origin: { x, y }, size: { width, height } });
 const screen = {

@@ -26,7 +26,7 @@ import {
   isCsvFileName,
   parseCsvLines,
   parseCsvText,
-} from '../app/viewers/csvParser.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/viewers/csvParser.ts';
 
 test('parses standard comma-separated CSV with LF, CRLF, and CR endings', () => {
   for (const eol of ['\n', '\r\n', '\r']) {

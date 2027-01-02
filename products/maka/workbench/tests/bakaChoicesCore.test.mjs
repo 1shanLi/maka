@@ -53,7 +53,7 @@ import {
   stepBakaChoiceCyclic,
   stepBakaChoiceKeyboard,
   toggleChoiceOption,
-} from '../app/bakaChoicesCore.ts';
+} from '../../../../plugins/shared/bakaChoicesCore.ts';
 import {
   bakaTurnActivity,
   bakaTurnEnding,
@@ -61,9 +61,9 @@ import {
   bakaTurnStartTimestamps,
   createBakaTranscriptCore,
   reportedImageSession,
-} from '../app/bakaTranscriptCore.ts';
-import { exportMessageFromBakaMessage } from '../app/messageExport.ts';
-import { isBakaMessageExportable } from '../app/messageExportSelectionCore.ts';
+} from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
+import { exportMessageFromBakaMessage } from '../../../../plugins/shared/messageExport.ts';
+import { isBakaMessageExportable } from '../../../../plugins/shared/messageExportSelectionCore.ts';
 
 const singlePrompt = {
   id: 'D12',

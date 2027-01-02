@@ -29,7 +29,7 @@ import {
   resolveWhatsNewNotes,
   sanitizeWhatsNewExternalUrl,
   summarizeReleaseNotes,
-} from '../app/whatsNewCore.ts';
+} from '../../../../plugins/shared/ui/whatsNewCore.ts';
 
 test('sanitizeWhatsNewExternalUrl allows https URLs without credentials and rejects unsafe schemes', () => {
   assert.equal(

@@ -35,16 +35,19 @@ import type {
   AgentSession,
   ResourceUpdate,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
-import { MessageTextView } from '../../app/LinkContextMenu';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { MessageTextView } from '../../../../../plugins/shared/ui/LinkContextMenu';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { MessageRow } from '../../app/MessageRow';
-import type { MessageSelection } from '../../app/messageSelection';
-import { RoomComposer, type RoomComposerHandle } from '../../app/RoomComposer';
-import { AgentTerminals } from '../../app/Terminals';
-import type { TerminalsModel } from '../../app/terminalState';
-import { createTurnToc, type BindTextViewToc } from '../../app/turnToc';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import type { MessageSelection } from '../../../../../plugins/shared/ui/messageSelection';
+import {
+  RoomComposer,
+  type RoomComposerHandle,
+} from '../../../../../plugins/agent/conversations/ui/RoomComposer';
+import { AgentTerminals } from '../../../../../plugins/workspace/workspace-files/ui/Terminals';
+import type { TerminalsModel } from '../../../../../plugins/workspace/workspace-files/ui/terminalState';
+import { createTurnToc, type BindTextViewToc } from '../../../../../plugins/shared/ui/turnToc';
 import { Button } from '@maka-agent/ui';
 
 const makeTerminalRow = (ref: string, cmd: string, status: ResourceUpdate['result']['status']) => {

@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as layout from '../app/sideCardLayout.ts';
+import * as layout from '../../../../plugins/shared/sideCardLayout.ts';
 
 test('computeFloatingSideCardFrame defaults to top/bottom edge inset when unanchored', () => {
   assert.deepEqual(

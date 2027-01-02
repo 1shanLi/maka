@@ -36,30 +36,33 @@ import {
   type JSX,
   type Signal,
 } from 'nsh';
-import { BakaPanelToggle } from './BakaPanel';
-import { qualifiedRoomSession } from './roomMessage';
-import { visualState, workbenchAvatar } from './bakaAvatarState';
+import { BakaPanelToggle } from '../../../../plugins/agent/conversations/ui/BakaPanel';
+import { qualifiedRoomSession } from '../../../../plugins/shared/ui/roomMessage';
+import { visualState, workbenchAvatar } from '../../../../plugins/shared/ui/bakaAvatarState';
 import {
   sameSession,
   selectedBakaRoot,
   shouldOpenBaka,
   workMember,
   workRef,
-} from './bakaWorkbenchCore';
+} from '../../../../plugins/shared/ui/bakaWorkbenchCore';
 import {
   createBakaPanel,
   createBakaWorkCatalog,
   workForRoot,
   type BakaWorkbench,
   type WorkItem,
-} from './bakaWorkbench';
+} from '../../../../plugins/shared/ui/bakaWorkbench';
 import { host as nativeHost } from 'maka/host';
 import type {
   AgentWorkspaceSelection,
   AgentSessionKind,
   QuoteRef,
 } from '../../../../packages/plugin-sdk/src/index.js';
-import { SideAskCard, SideCardFrame } from './SideQuestionCard';
+import {
+  SideAskCard,
+  SideCardFrame,
+} from '../../../../plugins/agent/conversations/ui/SideQuestionCard';
 import type {
   UiModule,
   UiRootProps,
@@ -88,13 +91,13 @@ import {
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import { Application, currentWindow, isAvailable as desktopAvailable } from 'nsh/desktop';
 import { BakaRealtimeSettings, realtimeSearch } from './BakaRealtimeSettings';
-import { realtime, supportsRealtime } from './bakaRealtime';
+import { realtime, supportsRealtime } from '../../../../plugins/shared/ui/bakaRealtime';
 import { QuickLauncher } from './QuickLauncher';
-import { revealFromLauncher } from './systemPermissionsCore';
+import { revealFromLauncher } from '../../../../plugins/shared/systemPermissionsCore';
 import { startDesktopQuickToolsSync } from './quickToolsSettingsSync';
-import { createLegacyQuickNotesMigrator } from './quick-notes-migration';
-import { settingsValue } from './settingsOperations';
-import { appUpdater } from './appUpdater';
+import { createLegacyQuickNotesMigrator } from '../../../../plugins/shared/quick-notes-migration';
+import { settingsValue } from '../../../../plugins/shared/ui/settingsOperations';
+import { appUpdater } from '../../../../plugins/shared/ui/appUpdater';
 import {
   createHostQuickToolsDeployment,
   createQuickTools,
@@ -103,12 +106,15 @@ import {
   QuickToolsSettings,
   type QuickTools,
 } from './QuickTools';
-import { initializeInputSourcePreferences, inputSourcePreferences } from './inputSourcePreferences';
+import {
+  initializeInputSourcePreferences,
+  inputSourcePreferences,
+} from '../../../../plugins/shared/ui/inputSourcePreferences';
 import {
   registerTrayActions,
   type TrayFloatingCapsuleControl,
   type TrayLauncherToggleOptions,
-} from './trayMenuPreferences';
+} from '../../../../plugins/settings/settings/ui/trayMenuPreferences';
 import {
   headerInsets,
   createTopChromeSidebar,
@@ -122,8 +128,12 @@ import {
   topChromeBar,
   sidebarShortcut,
   windowTitle,
-} from './chrome';
-import { CONTROL_RADIUS, planExistingSideReveal, selectSidebarControl } from './sideCardLayout';
+} from '../../../../plugins/shared/ui/chrome';
+import {
+  CONTROL_RADIUS,
+  planExistingSideReveal,
+  selectSidebarControl,
+} from '../../../../plugins/shared/sideCardLayout';
 import {
   createPreviewDialog,
   createSidebarHover,
@@ -135,24 +145,32 @@ import {
   isCompactViewport,
   sidePaneVisible,
 } from './Workbench';
-import { createPaneSessionCoordinator } from './sessionLifecycle';
+import { createPaneSessionCoordinator } from '../../../../plugins/shared/ui/sessionLifecycle';
 import { Toaster } from './Feedback';
 import { BakaCapsuleWindow } from './floating/BakaCapsuleWindow';
 import { GlobalLiveNookSources } from './nook/globalLiveNookSources';
 import { LiveNookStage } from './nook/LiveNookStage';
-import { createConversationNookBridge } from './nook/liveNookBridges';
-import { createLiveNookRegistry, LiveNookProvider } from './nook/liveNookRegistry';
+import { createConversationNookBridge } from '../../../../plugins/workspace/workspace-files/ui/nook/liveNookBridges';
+import {
+  createLiveNookRegistry,
+  LiveNookProvider,
+} from '../../../../plugins/shared/ui/liveNookRegistry';
 import { UpdateCountdownBanner } from './UpdateCountdownBanner';
-import { WhatsNewOverlay } from './WhatsNew';
+import { WhatsNewOverlay } from '../../../../plugins/agent/conversations/ui/WhatsNew';
 import {
   ConversationSkeleton,
   LoadingReveal,
   SettingsSkeleton,
   SidebarListSkeleton,
-} from './Loading';
+} from '../../../../plugins/shared/ui/Loading';
 import { Icon } from './Icon';
-import { currentLocale, setLocaleAuthorityRoot, tr, type MessageKey } from './locale';
-import { toast } from './toastStore';
+import {
+  currentLocale,
+  setLocaleAuthorityRoot,
+  tr,
+  type MessageKey,
+} from '../../../../plugins/shared/ui/locale';
+import { toast } from '../../../../plugins/shared/toastStore';
 import {
   Button,
   FONT_SIZES,
@@ -166,26 +184,51 @@ import {
   resolveThemeNominalRadius,
   useResolvedTheme,
 } from '@maka-agent/ui';
-import { BakaNavigationProvider } from './bakaNavigation';
-import { SidebarToggle } from './WorkbenchHeader';
-import { createHost, HostProvider, searchRoomAgents, uiHost, type Output } from './host';
+import { BakaNavigationProvider } from '../../../../plugins/workspace/workspace-files/ui/bakaNavigation';
+import { SidebarToggle } from '../../../../plugins/agent/conversations/ui/WorkbenchHeader';
+import {
+  createHost,
+  HostProvider,
+  searchRoomAgents,
+  uiHost,
+  type Output,
+} from '../../../../plugins/shared/ui/host';
 
 const bodyTextStyle = () => ({
   fontSize: FONT_SIZES.body,
   lineHeight: useResolvedTheme().terminal ? 16 : 24,
 });
-import { resolveScopedCreateBackend } from './modelSelection';
-import { promptTemplates } from './promptTemplates';
-import { registerDesktopLeaseSystemPermissionsOpener } from './desktopLeaseHost';
-import { sidebarPreferences } from './sidebarPreferences';
-import { DialogClose, DialogHeader, ModalDialog, hasOpenModalSurface } from './ModalDialog';
+import { resolveScopedCreateBackend } from '../../../../plugins/shared/ui/modelSelection';
+import { promptTemplates } from '../../../../plugins/shared/ui/promptTemplates';
+import { registerDesktopLeaseSystemPermissionsOpener } from '../../../../plugins/shared/ui/desktopLeaseHost';
+import { sidebarPreferences } from '../../../../plugins/shared/ui/sidebarPreferences';
+import {
+  DialogClose,
+  DialogHeader,
+  ModalDialog,
+  hasOpenModalSurface,
+} from '../../../../plugins/shared/ui/ModalDialog';
+import { registerHostArtwork } from '../../../../plugins/shared/ui/hostArtwork';
 import { createPlugins } from './plugins/registry';
-import { RecallSearch, type RecallAnchor } from './RecallSearch';
+import { workbenchArtwork } from './workbenchArtwork';
+
+registerHostArtwork(workbenchArtwork);
+import {
+  RecallSearch,
+  type RecallAnchor,
+} from '../../../../plugins/agent/conversations/ui/RecallSearch';
 import { PluginInstances, registerPluginErrorRecovery } from './plugins/RuntimeView';
 import { MirrorBrowser } from './MirrorBrowser';
-import { ConnectComputer, RootEmptyState, WslActivationPanel } from './ComputerModals';
-import { SettingsComputerSwitcher, type WorkspaceBrowserFleet } from './ComputerFilterPopover';
-import { WorkspaceBrowser } from './WorkspaceBrowser';
+import {
+  ConnectComputer,
+  RootEmptyState,
+  WslActivationPanel,
+} from '../../../../plugins/agent/conversations/ui/ComputerModals';
+import {
+  SettingsComputerSwitcher,
+  type WorkspaceBrowserFleet,
+} from '../../../../plugins/agent/conversations/ui/ComputerFilterPopover';
+import { WorkspaceBrowser } from '../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
 import {
   hasStashedPendingDraft,
   openPendingDraftStashScope,
@@ -198,7 +241,7 @@ import {
   resolveSidebarSearch,
   selectBakaOnRoot,
   type FleetMarkReadTarget,
-} from './sidebarMultiComputer';
+} from '../../../../plugins/agent/conversations/ui/sidebarMultiComputer';
 import {
   activateWsl,
   connectRoot,
@@ -216,8 +259,8 @@ import {
   rootRecentModel,
   scopeRoot,
   supportsSsh,
-} from './rootClient';
-import { createRootWrites, rootWrite } from './rootWrites';
+} from '../../../../plugins/shared/ui/rootClient';
+import { createRootWrites, rootWrite } from '../../../../plugins/shared/ui/rootWrites';
 import {
   creationTarget,
   runtimeAdmission,
@@ -226,14 +269,20 @@ import {
   type RootInfo,
   type ScopedSessionRef,
   type WslEnvironmentInfo,
-} from './scopedRoots';
-import { ensurePredictionPreferences } from './messagePrediction';
+} from '../../../../plugins/shared/ui/scopedRoots';
+import { ensurePredictionPreferences } from '../../../../plugins/shared/ui/messagePrediction';
 import { RoomJoin } from './RoomJoin';
-import { openRoomJoin, roomInviteNavigation } from './roomInviteNavigation';
+import {
+  openRoomJoin,
+  roomInviteNavigation,
+} from '../../../../plugins/shared/ui/roomInviteNavigation';
 import { subscribeRoomInviteLinks } from './roomInviteLinks';
-import { watchNotificationPress } from './notifications';
-import { errorText, renderText, UiError } from './text';
-import { collectUnread, runWithConcurrency } from './unread';
+import { watchNotificationPress } from '../../../../plugins/agent/conversations/ui/notifications';
+import { errorText, renderText, UiError } from '../../../../plugins/shared/ui/text';
+import {
+  collectUnread,
+  runWithConcurrency,
+} from '../../../../plugins/agent/conversations/ui/unread';
 
 type Configuration = {
   navigation: UiTarget;
@@ -3556,17 +3605,16 @@ function App(
           const rootTargets: FleetMarkReadTarget[] = [];
           let bakaRowUnread = false;
           for (;;) {
-            const page: import('./host').Output<'agent', 'list'> = await rootClient(
-              targetRootId,
-            ).query('agent', 'list', {
-              filter: 'active_or_unread' as const,
-              rootsOnly: false,
-              includeArchived: false,
-              scope: { kind: 'all' as const },
-              position: after
-                ? { kind: 'after' as const, cursor: after, revision }
-                : { kind: 'start' as const },
-            });
+            const page: import('../../../../plugins/shared/ui/host').Output<'agent', 'list'> =
+              await rootClient(targetRootId).query('agent', 'list', {
+                filter: 'active_or_unread' as const,
+                rootsOnly: false,
+                includeArchived: false,
+                scope: { kind: 'all' as const },
+                position: after
+                  ? { kind: 'after' as const, cursor: after, revision }
+                  : { kind: 'start' as const },
+              });
             if (!alive) break;
             if (revision === undefined) revision = page.revision;
             const eligible = collectUnread(

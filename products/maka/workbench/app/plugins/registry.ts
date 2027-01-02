@@ -72,8 +72,8 @@ import type {
   StageSearchItem,
   StageViewProps,
 } from '../../../../../packages/plugin-sdk/src/stage.js';
-import { UiError } from '../text';
-import { currentLocale, localizedPresentation } from '../locale';
+import { UiError } from '../../../../../plugins/shared/ui/text';
+import { currentLocale, localizedPresentation } from '../../../../../plugins/shared/ui/locale';
 import { createWorkbenchUiRuntime } from '../uiRuntime';
 import {
   allocateDesktopLeaseOwner,
@@ -81,7 +81,7 @@ import {
   createDesktopLeasesHandle,
   leaseInstanceIdKey,
   setDeployedDesktopCapabilities,
-} from '../desktopLeaseHost';
+} from '../../../../../plugins/shared/ui/desktopLeaseHost';
 import { sameValue } from '../../../../../plugins/shared/value';
 import { collectStartupPluginIdentities } from './bootTargets';
 import { renderContribution, renderEmbeddedView } from './RuntimeView';

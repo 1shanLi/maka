@@ -22,11 +22,11 @@ import type {
   AgentSession,
   AgentSessionPage,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import { createBrowsing } from '../../app/browsing';
-import { mergeUnreadSessions } from '../../app/conversationGroups';
-import type { Host } from '../../app/host';
-import { createScopedCatalog } from '../../app/scopedCatalog';
-import { collectUnread } from '../../app/unread';
+import { createBrowsing } from '../../../../../plugins/shared/ui/browsing';
+import { mergeUnreadSessions } from '../../../../../plugins/agent/conversations/ui/conversationGroups';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { createScopedCatalog } from '../../../../../plugins/agent/conversations/ui/scopedCatalog';
+import { collectUnread } from '../../../../../plugins/agent/conversations/ui/unread';
 
 function makeSession(overrides: Partial<AgentSession> = {}): AgentSession {
   return {

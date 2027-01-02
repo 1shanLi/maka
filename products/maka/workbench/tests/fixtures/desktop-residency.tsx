@@ -21,15 +21,15 @@ import { computed, effect, host, mount, signal, Text, untracked, View } from 'ns
 import { Input } from 'nsh/base';
 import { Window } from 'nsh/desktop';
 import { nativeDesktop } from '../../app/nativeDesktop';
-import { applicationMenu } from '../../app/chrome';
-import { appearance } from '../../app/appearance';
+import { applicationMenu } from '../../../../../plugins/shared/ui/chrome';
+import { appearance } from '../../../../../plugins/shared/ui/appearance';
 import {
   resolveFloatingCapsuleVisibility,
   type FloatingCapsuleInput,
-} from '../../app/floating/FloatingOverlayController';
-import { currentLocale } from '../../app/locale';
+} from '../../../../../plugins/shared/ui/floating/FloatingOverlayController';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { registerTrayActions } from '../../app/trayMenuPreferences';
+import { registerTrayActions } from '../../../../../plugins/settings/settings/ui/trayMenuPreferences';
 
 function Residency() {
   nativeDesktop();

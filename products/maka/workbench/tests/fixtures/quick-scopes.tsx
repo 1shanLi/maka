@@ -29,7 +29,7 @@ import type {
 } from '../../../../../packages/plugin-sdk/src/workbench';
 import { createQuickTools, type QuickTools } from '../../app/QuickTools';
 import { Launcher } from '../../app/QuickLauncher';
-import { errorText } from '../../app/text';
+import { errorText } from '../../../../../plugins/shared/ui/text';
 import { inlineScopeKeywords } from '../../app/quick-scope';
 import { toolStoragePath, type ToolEntry } from '../../app/QuickCommands';
 import { activate as activateLibrary } from '../../../../../plugins/application/quick-library/ui';

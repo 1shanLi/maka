@@ -34,19 +34,25 @@ import {
 import type { FloatingSessionInput } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { createRelayInput, type Editor } from './voiceRelay';
 import { displays, GlobalShortcut, Menu, Window, type MenuItem } from 'nsh/desktop';
-import { isCallTextActive, realtime } from '../bakaRealtime';
-import { subscribeStreamFrame } from '../streamPacing';
-import { tr } from '../locale';
+import { isCallTextActive, realtime } from '../../../../../plugins/shared/ui/bakaRealtime';
+import { subscribeStreamFrame } from '../../../../../plugins/shared/streamPacing';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import { resolveThemeNominalRadius, useResolvedTheme } from '@maka-agent/ui';
-import { desktopGlass, DesktopCapsule } from '../BakaCapsule';
-import type { BakaWorkbench } from '../bakaWorkbench';
+import {
+  desktopGlass,
+  DesktopCapsule,
+} from '../../../../../plugins/agent/conversations/ui/BakaCapsule';
+import type { BakaWorkbench } from '../../../../../plugins/shared/ui/bakaWorkbench';
 import { holdDictation, DictationContent } from '../holdDictation';
-import { dictationPreferences, supportsDictation } from '../dictationPreferences';
-import { useHost } from '../host';
-import { FLOATING_CAPSULE_HIDE_SYMBOL } from '../trayMenuCore';
-import type { TrayFloatingCapsuleControl } from '../trayMenuPreferences';
+import {
+  dictationPreferences,
+  supportsDictation,
+} from '../../../../../plugins/shared/ui/dictationPreferences';
+import { useHost } from '../../../../../plugins/shared/ui/host';
+import { FLOATING_CAPSULE_HIDE_SYMBOL } from '../../../../../plugins/settings/settings/ui/trayMenuCore';
+import type { TrayFloatingCapsuleControl } from '../../../../../plugins/settings/settings/ui/trayMenuPreferences';
 import { LiveNookFloatingCard } from '../nook/LiveNookStage';
-import type { LiveNookRegistry } from '../nook/liveNookRegistry';
+import type { LiveNookRegistry } from '../../../../../plugins/shared/ui/liveNookRegistry';
 import { BakaFloatingPanel } from './BakaFloatingPanel';
 import { RelayBar } from './RelayBar';
 import {
@@ -69,8 +75,8 @@ import {
   type Layout,
   type Pin,
   type Shown,
-} from './FloatingOverlayController';
-import { watchFloating } from './watchFloating';
+} from '../../../../../plugins/shared/ui/floating/FloatingOverlayController';
+import { watchFloating } from '../../../../../plugins/agent/conversations/ui/floating/watchFloating';
 import { cursorPosition, windowBounds, type DesktopRect } from './windowBounds';
 
 const key = 'maka.baka.desktop.pin';

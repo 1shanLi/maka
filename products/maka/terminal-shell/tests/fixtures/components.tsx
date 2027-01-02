@@ -20,16 +20,19 @@
 import { AnimatedValue, mount, platform, signal, Text, View, windowSize, type JSX } from 'nsh';
 import { Button } from 'nsh/base';
 import { Composer } from '../../../../../plugins/agent/composer/ui/Composer';
-import type { MessageViewState } from '../../../workbench/app/MessageRow';
-import { TurnPanel, type GroupViewState } from '../../../workbench/app/TurnPanel';
+import type { MessageViewState } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import {
+  TurnPanel,
+  type GroupViewState,
+} from '../../../../../plugins/agent/conversations/ui/TurnPanel';
 import type { ComposerSession } from '../../../../../packages/plugin-sdk/src/composer-view.js';
 import { host as nativeHost } from 'maka/host';
-import { SessionPermissionsSelect } from '../../../workbench/app/SessionPermissionsSelect';
-import { InteractionComposer } from '../../../workbench/app/InteractionComposer';
-import type { Row } from '../../../workbench/app/history';
-import { WorkspaceBrowser } from '../../../workbench/app/WorkspaceBrowser';
-import type { Browsing, BrowserSession } from '../../../workbench/app/browsing';
-import { HostProvider, type Host } from '../../../workbench/app/host';
+import { SessionPermissionsSelect } from '../../../../../plugins/shared/ui/SessionPermissionsSelect';
+import { InteractionComposer } from '../../../../../plugins/agent/conversations/ui/InteractionComposer';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { WorkspaceBrowser } from '../../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
+import type { Browsing, BrowserSession } from '../../../../../plugins/shared/ui/browsing';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../../workbench/app/localeCatalog';
 import type {
   AgentBackendPreference,

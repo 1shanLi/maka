@@ -18,22 +18,22 @@
  */
 
 import { host, importModule } from 'nsh';
-import type { diagramSvg as DiagramSvgFn } from '../../../products/maka/workbench/app/mermaid';
+import type { DiagramSvgFn } from '../mermaidTypes';
 
 const MERMAID_CHUNK_ID = 'maka/mermaid';
-let mermaidModule: Promise<{ diagramSvg: typeof DiagramSvgFn }> | null = null;
+let mermaidModule: Promise<{ diagramSvg: DiagramSvgFn }> | null = null;
 
 export function loadDiagramSvg() {
   if (!mermaidModule) {
     const hostLoader = (
       host as unknown as {
-        loadDiagramSvg?: () => Promise<{ diagramSvg: typeof DiagramSvgFn }>;
+        loadDiagramSvg?: () => Promise<{ diagramSvg: DiagramSvgFn }>;
       }
     ).loadDiagramSvg;
     const loader =
       typeof hostLoader === 'function'
         ? hostLoader()
-        : importModule<{ diagramSvg: typeof DiagramSvgFn }>(MERMAID_CHUNK_ID);
+        : importModule<{ diagramSvg: DiagramSvgFn }>(MERMAID_CHUNK_ID);
     mermaidModule = loader.catch((error) => {
       mermaidModule = null;
       throw error;

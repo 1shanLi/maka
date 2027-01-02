@@ -29,9 +29,9 @@ import {
   type ConversationHandle,
 } from '../../../../../plugins/agent/conversations/ui/Conversation';
 import { createSessionHistoryCache } from '../../../../../plugins/agent/conversations/ui/sessionPoolCore';
-import { createHost, HostProvider } from '../../app/host';
-import { loadConversationReadingPosition } from '../../app/sessionScrollPosition';
-import { DEFAULT_SCROLL_POSITION_KEY_PREFIX } from '../../app/sessionScrollPositionCore';
+import { createHost, HostProvider } from '../../../../../plugins/shared/ui/host';
+import { loadConversationReadingPosition } from '../../../../../plugins/agent/conversations/ui/sessionScrollPosition';
+import { DEFAULT_SCROLL_POSITION_KEY_PREFIX } from '../../../../../plugins/agent/conversations/ui/sessionScrollPositionCore';
 
 type ScenarioMode =
   | 'cold-short'

@@ -36,7 +36,7 @@ import {
   sameDirectoryCursor,
   sanitizeDisplayName,
   watchBackoffDelayMs,
-} from '../app/directoryPreviewCore.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/directoryPreviewCore.ts';
 
 const LABELS = {
   loading: 'Loading files…',

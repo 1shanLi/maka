@@ -18,7 +18,7 @@
  */
 
 import { cleanup, computed, effect, keymap, platform, signal, untracked, type ViewRef } from 'nsh';
-import { hasOpenModalSurface } from './ModalDialog';
+import { hasOpenModalSurface } from '../../../../plugins/shared/ui/ModalDialog';
 
 export function createSettingsList(keys: () => readonly string[], enabled: () => boolean) {
   const terminal = platform.idiom === 'terminal';

@@ -24,7 +24,7 @@ import type {
   AgentAttachmentImageRead,
   AgentRoomMember,
 } from '../../../../../packages/plugin-sdk/src/generated/runtime';
-import { guestMember } from '../../../workbench/app/roomMessage';
+import { guestMember } from '../../../../../plugins/shared/ui/roomMessage';
 import type { RoomAction } from './sessions';
 
 export type RoomAvatarTarget = Extract<RoomAction, { kind: 'set_member_avatar' }>['target'];

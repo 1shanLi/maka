@@ -25,10 +25,13 @@ import {
   mergeUnreadSessions,
   selectBubbledChildren,
   projectUnreadSessions,
-} from '../app/conversationGroups.ts';
-import { collectUnread, filterNotificationSessions } from '../app/unread.ts';
-import { workspaceSessions } from '../app/sessionNesting.ts';
-import { indexWorkMembers } from '../app/bakaWorkbenchCore.ts';
+} from '../../../../plugins/agent/conversations/ui/conversationGroups.ts';
+import {
+  collectUnread,
+  filterNotificationSessions,
+} from '../../../../plugins/agent/conversations/ui/unread.ts';
+import { workspaceSessions } from '../../../../plugins/shared/sessionNesting.ts';
+import { indexWorkMembers } from '../../../../plugins/shared/ui/bakaWorkbenchCore.ts';
 
 function makeProject(id, name = id) {
   return { reference: { id }, archived: false, name };

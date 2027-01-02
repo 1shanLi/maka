@@ -62,13 +62,19 @@ import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();
 
-import { Disclosure } from '../../../app/Disclosure';
-import { HostProvider, type Host } from '../../../app/host';
+import { Disclosure } from '../../../../../../plugins/agent/conversations/ui/Disclosure';
+import { HostProvider, type Host } from '../../../../../../plugins/shared/ui/host';
 import { Icon, isIconName } from '../../../app/Icon';
-import { InteractionComposer } from '../../../app/InteractionComposer';
-import { SessionInspector, type InspectorTab } from '../../../app/SessionInspector';
-import type { SessionLink } from '../../../app/sessionLinks';
-import { ViewSegment, ViewSegmentGroup } from '../../../app/ViewSegment';
+import { InteractionComposer } from '../../../../../../plugins/agent/conversations/ui/InteractionComposer';
+import {
+  SessionInspector,
+  type InspectorTab,
+} from '../../../../../../plugins/agent/conversations/ui/SessionInspector';
+import type { SessionLink } from '../../../../../../plugins/agent/conversations/ui/sessionLinks';
+import {
+  ViewSegment,
+  ViewSegmentGroup,
+} from '../../../../../../plugins/agent/conversations/ui/ViewSegment';
 import { WorkbenchTitleBar } from '../../../app/Workbench';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';

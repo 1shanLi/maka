@@ -19,13 +19,16 @@
 
 import { Canvas, computed, Text, token, View } from 'nsh';
 import { Progress } from 'nsh/base';
-import { remainingPercent, shortUsagePeriod } from '../../../../workbench/app/composerUsageSummary';
+import {
+  remainingPercent,
+  shortUsagePeriod,
+} from '../../../../../../plugins/shared/composerUsageSummary';
 import {
   formatUsageBalance,
   remainingShare,
   usageSeverity,
   type UsageLimit,
-} from '../../../../workbench/app/usageLimitsPresentation';
+} from '../../../../../../plugins/shared/usageLimitsPresentation';
 import type { ChatUsage } from './chatUsage';
 import type { AgentSessionMetrics } from '../../bridge';
 import { currentLocale, tr } from '../../locale';

@@ -26,7 +26,9 @@ import { build } from 'esbuild';
 const bundle = await build({
   bundle: true,
   external: ['nsh'],
-  entryPoints: [fileURLToPath(new URL('../app/composerToolbar.ts', import.meta.url))],
+  entryPoints: [
+    fileURLToPath(new URL('../../../../plugins/shared/ui/composerToolbar.ts', import.meta.url)),
+  ],
   format: 'cjs',
   tsconfigRaw: {},
   write: false,

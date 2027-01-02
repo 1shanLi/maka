@@ -17,13 +17,13 @@
  * under the License.
  */
 
-import { isNativeWorker } from '../../../workbench/app/bakaWorkbenchCore.ts';
-import type { CatalogSession } from '../../../workbench/app/scopedRoots';
+import { isNativeWorker } from '../../../../../plugins/shared/ui/bakaWorkbenchCore.ts';
+import type { CatalogSession } from '../../../../../plugins/shared/ui/scopedRoots';
 import {
   type ChatLineage,
   hiddenBakaWorker,
   hiddenInConversations,
-} from '../../../workbench/app/sessionNesting.ts';
+} from '../../../../../plugins/shared/sessionNesting.ts';
 import type { AgentSession, AgentSessionPage, ServiceMethods } from '../bridge';
 import type { BakaWorkSessionMatch } from './bakaWorkItems';
 

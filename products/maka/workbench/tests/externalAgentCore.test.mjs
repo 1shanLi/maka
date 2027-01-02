@@ -28,7 +28,7 @@ import {
   needsAcpSaveConsent,
   resolveConfiguredAcpCandidateId,
   shouldResetConnectionTest,
-} from '../app/externalAgentCore.ts';
+} from '../../../../plugins/settings/settings/ui/externalAgentCore.ts';
 
 test('filterAcpCandidates matches name, executable, and args case-insensitively', () => {
   const candidates = [

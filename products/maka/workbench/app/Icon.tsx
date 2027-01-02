@@ -2,7 +2,7 @@
 // Copyright 2026 Longbridge <https://longbridge.com>.
 // Material Symbols geometry is Apache-2.0 (Google LLC); Lucide geometry is ISC / Feather MIT; see LICENSE.
 
-import { bakaOutlinePath } from './BakaAvatarArt';
+import { bakaOutlinePath } from '../../../../plugins/shared/ui/BakaAvatarArt';
 import { Canvas, Path2D, Text, type CanvasRenderingContext2D } from 'nsh';
 import { platform } from 'nsh';
 import { lucide, type LucideElement } from './lucide';
@@ -208,10 +208,21 @@ function draw(cx: CanvasRenderingContext2D, el: LucideElement) {
   cx.stroke();
 }
 
-export type IconName = keyof typeof icons;
+import type { IconName as SharedIconName } from '../../../../plugins/shared/iconNames';
+import { isIconName as isSharedIconName } from '../../../../plugins/shared/iconNames';
+
+type AssertExactIconKeys = keyof typeof icons extends SharedIconName
+  ? SharedIconName extends keyof typeof icons
+    ? true
+    : never
+  : never;
+const _assertExactIconKeys: AssertExactIconKeys = true;
+void _assertExactIconKeys;
+
+export type IconName = SharedIconName;
 
 export function isIconName(name: string): name is IconName {
-  return Object.hasOwn(icons, name);
+  return isSharedIconName(name);
 }
 
 /**

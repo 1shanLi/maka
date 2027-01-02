@@ -24,23 +24,16 @@ import type {
   AgentSessionListScope,
   AgentSessionPage,
 } from '../../../../packages/plugin-sdk/src/index.js';
-import { draftWriteQueue } from '../../../../products/maka/workbench/app/draftWriteQueue';
-import { ForwardedMessagesButton } from '../../../../products/maka/workbench/app/ForwardedMessages';
+import { draftWriteQueue } from './draftWriteQueue';
+import { ForwardedMessagesButton } from '../../../shared/ui/ForwardedMessages';
 import { loadDraft, saveDraft, useHost } from '../../../shared/ui/host';
 import { forwardQuoteToUnmountedSession } from './draftReload';
-import { readOriginal } from '../../../../products/maka/workbench/app/MessageCopy';
-import {
-  MessageSelectionBar,
-  type MessageBatchExportController,
-} from '../../../../products/maka/workbench/app/MessageSelectionBar';
+import { readOriginal } from '../../../shared/ui/MessageCopy';
+import { MessageSelectionBar, type MessageBatchExportController } from './MessageSelectionBar';
 import { LoadingIndicator } from '../../../shared/ui/Loading';
 import { tr } from '../../../shared/ui/locale';
-import {
-  DialogClose,
-  DialogHeader,
-  ModalDialog,
-} from '../../../../products/maka/workbench/app/ModalDialog';
-import { pathBasename } from '../../../../products/maka/workbench/app/pathUtils';
+import { DialogClose, DialogHeader, ModalDialog } from '../../../shared/ui/ModalDialog';
+import { pathBasename } from '../../../shared/pathUtils';
 import { createText, errorText, message, UiError } from '../../../shared/ui/text';
 import {
   Button,

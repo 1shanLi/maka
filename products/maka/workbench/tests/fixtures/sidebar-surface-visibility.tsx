@@ -20,12 +20,12 @@
 import { host as nshHost, mount, signal, Text, View, type JSX } from 'nsh';
 import type { ConversationShell } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { activate } from '../../../../../plugins/agent/conversations/ui/index';
-import type { BrowserProject, BrowserSession } from '../../app/browsing';
-import type { WorkspaceBrowserFleet } from '../../app/ComputerFilterPopover';
-import { type Host, HostProvider } from '../../app/host';
+import type { BrowserProject, BrowserSession } from '../../../../../plugins/shared/ui/browsing';
+import type { WorkspaceBrowserFleet } from '../../../../../plugins/agent/conversations/ui/ComputerFilterPopover';
+import { type Host, HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createRootCatalog } from '../../app/rootCatalog';
-import type { RootInfo, ScopedSessionRef } from '../../app/scopedRoots';
+import type { RootInfo, ScopedSessionRef } from '../../../../../plugins/shared/ui/scopedRoots';
 
 const workspacePath = '/work/maka';
 const project: BrowserProject = {

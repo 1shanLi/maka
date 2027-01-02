@@ -28,7 +28,11 @@ import {
   type SupportedLocaleTag,
 } from '../../../../packages/plugin-sdk/src/index.js';
 import en from '../locales/en.json' with { type: 'json' };
-import { currentLocale, registerWorkbenchLocaleRuntime, type MessageKey } from './locale';
+import {
+  currentLocale,
+  registerWorkbenchLocaleRuntime,
+  type MessageKey,
+} from '../../../../plugins/shared/ui/locale';
 
 const NON_ENGLISH_LOCALES: readonly Exclude<SupportedLocaleTag, 'en'>[] = SUPPORTED_LOCALES.map(
   (entry) => entry.tag,

@@ -50,8 +50,8 @@ import {
   TRAY_TOOL_SYMBOLS,
   traySystemActionSymbol,
   trayToolSymbol,
-} from '../app/trayMenuCore.ts';
-import { resolveSettingsPage } from '../app/settingsSearch.ts';
+} from '../../../../plugins/settings/settings/ui/trayMenuCore.ts';
+import { resolveSettingsPage } from '../../../../plugins/settings/settings/ui/settingsSearch.ts';
 
 function makeContext(overrides = {}) {
   const ranSystem = [];

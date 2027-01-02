@@ -26,7 +26,7 @@ import {
   joinDictationSegments,
   parseDictationStreamEvent,
   slicePreviewTailForViewport,
-} from '../app/streamingDictationCore.ts';
+} from '../../../../plugins/agent/composer/ui/streamingDictationCore.ts';
 
 test('the recording clock advances past two minutes and ten minutes', () => {
   assert.equal(elapsedDictationSeconds(5000, 126999), 121);

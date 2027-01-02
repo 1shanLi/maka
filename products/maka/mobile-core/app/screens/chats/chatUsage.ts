@@ -23,8 +23,8 @@ import {
   createUsageLimitsSubscription,
   type UsageTarget,
   type UsageObservation,
-} from '../../../../workbench/app/usageLimitsReading';
-import type { UsageLimit } from '../../../../workbench/app/usageLimitsPresentation';
+} from '../../../../../../plugins/shared/usageLimitsReading';
+import type { UsageLimit } from '../../../../../../plugins/shared/usageLimitsPresentation';
 import { activeHostInfo, usageHosts } from '../../state/hostPool';
 import type { AgentBackendPreference } from '../../bridge';
 

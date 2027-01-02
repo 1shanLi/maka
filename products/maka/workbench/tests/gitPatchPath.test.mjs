@@ -24,7 +24,7 @@ import {
   unquoteGitName,
   unquoteGitPath,
   workspacePatchPath,
-} from '../app/gitPatchPath.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/gitPatchPath.ts';
 
 test('a workspace key matches the patch before display substitutions', () => {
   const path = { bytesBase64: Buffer.from('中\u0085.txt').toString('base64') };

@@ -20,10 +20,10 @@
 import { cleanup, mount, signal, Text, View } from 'nsh';
 import { Button } from '@maka-agent/ui';
 import type { UiContributionRef } from '../../../../../packages/plugin-sdk/src/index.js';
-import { CurrentFile } from '../../app/CurrentFile';
-import { createHost, HostProvider, type Host } from '../../app/host';
-import { createResources } from '../../app/stage/resources';
-import { StageOverlays } from '../../app/stage/ResourcePane';
+import { CurrentFile } from '../../../../../plugins/workspace/workspace-files/ui/CurrentFile';
+import { createHost, HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
+import { StageOverlays } from '../../../../../plugins/workspace/workspace-files/ui/stage/ResourcePane';
 import { createPreviewDialog, Workbench } from '../../app/Workbench';
 
 const fixtureModule = {

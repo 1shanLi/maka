@@ -62,17 +62,28 @@ import {
 } from '../../../../../plugins/application/stage-browser/tabState';
 import { BrowserStageView } from '../../../../../plugins/application/stage-browser/ui/BrowserStageView';
 import { createBrowserTranslator } from '../../../../../plugins/application/stage-browser/ui/i18n';
-import { FormRequest } from '../../app/FormRequest';
+import { FormRequest } from '../../../../../plugins/agent/conversations/ui/FormRequest';
 import { Icon, isIconName } from '../../app/Icon';
-import type { FormDraft, FormRequest as FormReq } from '../../app/interaction-form';
-import { DialogClose, DialogFooter, DialogHeader, ModalDialog } from '../../app/ModalDialog';
-import { PairingCode } from '../../app/PairingCode';
-import { createAppUpdater } from '../../app/appUpdater';
-import { ProjectMcp } from '../../app/ProjectMcpConsent';
-import { isSessionApprovalReady, SessionApprovalRequest } from '../../app/SessionApprovalRequest';
-import { SidebarUpdateButton } from '../../app/SidebarUpdateButton';
-import { MiniWindow } from '../../app/ThemeSpecimen';
-import { UsageLimitsList, type UsageLimit } from '../../app/UsageLimits';
+import type {
+  FormDraft,
+  FormRequest as FormReq,
+} from '../../../../../plugins/agent/conversations/ui/interaction-form';
+import {
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  ModalDialog,
+} from '../../../../../plugins/shared/ui/ModalDialog';
+import { PairingCode } from '../../../../../plugins/shared/ui/PairingCode';
+import { createAppUpdater } from '../../../../../plugins/shared/ui/appUpdater';
+import { ProjectMcp } from '../../../../../plugins/shared/ui/ProjectMcpConsent';
+import {
+  isSessionApprovalReady,
+  SessionApprovalRequest,
+} from '../../../../../plugins/agent/conversations/ui/SessionApprovalRequest';
+import { SidebarUpdateButton } from '../../../../../plugins/agent/conversations/ui/SidebarUpdateButton';
+import { MiniWindow } from '../../../../../plugins/shared/ui/ThemeSpecimen';
+import { UsageLimitsList, type UsageLimit } from '../../../../../plugins/shared/ui/UsageLimits';
 
 type ThemePresetId = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

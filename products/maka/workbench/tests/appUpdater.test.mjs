@@ -36,7 +36,7 @@ import {
   restartMinuteChoices,
   sameSnapshot,
   splitRestartTime,
-} from '../app/appUpdaterCore.ts';
+} from '../../../../plugins/shared/appUpdaterCore.ts';
 
 function makeSignal(initial) {
   let value = initial;
@@ -339,8 +339,10 @@ test('appUpdater shares one globalThis singleton across independent bundles', as
 
   delete globalThis[key];
   try {
-    const bundleA = await import('../app/appUpdater.ts?bundle=bootstrap');
-    const bundleB = await import('../app/appUpdater.ts?bundle=workspace-files');
+    const bundleA = await import('../../../../plugins/shared/ui/appUpdater.ts?bundle=bootstrap');
+    const bundleB = await import(
+      '../../../../plugins/shared/ui/appUpdater.ts?bundle=workspace-files'
+    );
 
     assert.equal(bundleA.appUpdater, bundleB.appUpdater);
     assert.equal(globalThis[key], bundleA.appUpdater);

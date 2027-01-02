@@ -21,8 +21,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
-import { supportsDictationOnPlatform } from '../app/dictationSettingsCore.ts';
-import { filterLaunchpadStages, WORKSPACE_FILES_PACKAGE_ID } from '../app/stage/launchpadCore.ts';
+import { supportsDictationOnPlatform } from '../../../../plugins/shared/ui/dictationSettingsCore.ts';
+import {
+  filterLaunchpadStages,
+  WORKSPACE_FILES_PACKAGE_ID,
+} from '../../../../plugins/workspace/workspace-files/ui/stage/launchpadCore.ts';
 
 const bundled = await esbuild.build({
   stdin: {

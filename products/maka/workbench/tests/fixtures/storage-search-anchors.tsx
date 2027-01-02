@@ -20,15 +20,18 @@
 import { host as shell, mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import type { UiHost } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { AnchorRequest } from '../../app/SettingsAnchor';
-import { SettingsAnchorHighlightProvider, SettingsAnchorProvider } from '../../app/SettingsAnchor';
-import { createHost } from '../../app/host';
+import type { AnchorRequest } from '../../../../../plugins/shared/ui/SettingsAnchor';
+import {
+  SettingsAnchorHighlightProvider,
+  SettingsAnchorProvider,
+} from '../../../../../plugins/shared/ui/SettingsAnchor';
+import { createHost } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { currentLocale } from '../../app/locale';
-import { settingsItems } from '../../app/settingsSearchCatalog';
-import { createSettingsOperations } from '../../app/settingsOperations';
-import { StorageSettings } from '../../app/StorageSettings';
-import { createStorageSettings } from '../../app/storageSettingsState';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
+import { settingsItems } from '../../../../../plugins/settings/settings/ui/settingsSearchCatalog';
+import { createSettingsOperations } from '../../../../../plugins/shared/ui/settingsOperations';
+import { StorageSettings } from '../../../../../plugins/settings/settings/ui/StorageSettings';
+import { createStorageSettings } from '../../../../../plugins/shared/ui/storageSettingsState';
 
 const CATEGORIES = [
   {

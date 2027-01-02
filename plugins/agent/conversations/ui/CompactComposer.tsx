@@ -21,9 +21,9 @@ import { Text, View, type InputRef, type JSX } from 'nsh';
 import type { ClientDraftAttachment } from '../../../../packages/plugin-sdk/src/generated/runtime.js';
 import type { ComposerSession } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import { hasComposerContent } from '../../../../packages/plugin-sdk/src/composer-view.js';
-import { DraftQuotes } from '../../composer/ui/DraftQuotes';
+import { DraftQuotes } from '../../../shared/ui/DraftQuotes';
 import { InlineCallout } from '../../../shared/ui/FeedbackKit';
-import { sendBlockNotice } from '../../composer/ui/sendBlockNotice';
+import { sendBlockNotice } from '../../../shared/ui/sendBlockNotice';
 import { tr } from '../../../shared/ui/locale';
 import { CompactInputBar } from '../../../shared/ui/QuickBar';
 import {

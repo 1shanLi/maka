@@ -25,7 +25,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { summarizeReleaseNotes } from '../../products/maka/workbench/app/whatsNewCore.ts';
+import { summarizeReleaseNotes } from '../../plugins/shared/ui/whatsNewCore.ts';
 import { generateKeypair, generateNightlyMetadata, verifyManifest } from './nightly-manifest.mjs';
 import {
   DEFAULT_MAX_HIGHLIGHTS_BYTES,

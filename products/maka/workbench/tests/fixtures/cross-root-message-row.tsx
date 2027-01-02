@@ -18,11 +18,11 @@
  */
 
 import { mount, Scroll, signal, View } from 'nsh';
-import type { Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { MessageRow } from '../../app/MessageRow';
-import type { MessageSenders } from '../../app/messageSenders';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import type { MessageSenders } from '../../../../../plugins/agent/conversations/ui/messageSenders';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 const SESSION_ID = 'session-cross-root-ui';

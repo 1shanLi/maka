@@ -26,7 +26,7 @@ import {
   searchDestination,
   searchSubject,
   taskMatches,
-} from '../app/recallSearchCore.ts';
+} from '../../../../plugins/agent/conversations/ui/recallSearchCore.ts';
 
 const conversation = { id: 'c', kind: 'agent', title: 'Build', updatedAt: 12, archived: false };
 const room = { id: 'r', kind: 'room', title: 'Review', updatedAt: 16, archived: false };

@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { entryMatch } from './quick-commands.ts';
+import { entryMatch } from '../../../../plugins/shared/quick-commands.ts';
 
 type EntryScopeCandidate<T = unknown> = {
   readonly key: string;

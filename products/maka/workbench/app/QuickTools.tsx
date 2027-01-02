@@ -41,8 +41,11 @@ import type {
   ManagementResultForDeploymentRef,
 } from '../../../../packages/plugin-sdk/src/index.js';
 import { sameValue } from '../../../../plugins/shared/value';
-import type { Host } from './host';
-import { createSettingsOperations, readManagedInstances } from './settingsOperations';
+import type { Host } from '../../../../plugins/shared/ui/host';
+import {
+  createSettingsOperations,
+  readManagedInstances,
+} from '../../../../plugins/shared/ui/settingsOperations';
 import type {
   UiContributionRef,
   UiRuntime,
@@ -53,8 +56,8 @@ import {
   type SettingsPageInput,
   type SettingsPageNavigation,
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
-import { SettingsAnchor } from './SettingsAnchor';
-import { settingsItems } from './settingsSearchCatalog';
+import { SettingsAnchor } from '../../../../plugins/shared/ui/SettingsAnchor';
+import { settingsItems } from '../../../../plugins/settings/settings/ui/settingsSearchCatalog';
 import type { SettingsSearchItem } from '../../../../packages/plugin-sdk/src/workbench.js';
 import { createSettingsList } from './settingsList';
 import {
@@ -64,10 +67,15 @@ import {
   resolveMenuDetailTextStyle,
   useResolvedTheme,
 } from '@maka-agent/ui';
-import { PluginIcon } from './PluginIcon';
-import type { PluginEntryGroup } from './pluginGrouping';
-import { displayText, localizedPresentation, searchLabels, tr } from './locale';
-import { contributionTitle } from './plugins/context';
+import { PluginIcon } from '../../../../plugins/settings/settings/ui/PluginIcon';
+import type { PluginEntryGroup } from '../../../../plugins/shared/pluginGrouping';
+import {
+  displayText,
+  localizedPresentation,
+  searchLabels,
+  tr,
+} from '../../../../plugins/shared/ui/locale';
+import { contributionTitle } from '../../../../plugins/settings/settings/ui/plugins/context';
 import {
   CommandSettings,
   createCommands,
@@ -126,13 +134,16 @@ import {
   settingsColumnStyle,
   settingsHeaderInset,
   settingsInset,
-} from './SettingsPage';
-import { ActionPending, errorText, renderText, UiError } from './text';
-import { inputSourceChoices, inputSourcePreferences } from './inputSourcePreferences';
+} from '../../../../plugins/shared/ui/SettingsKit';
+import { ActionPending, errorText, renderText, UiError } from '../../../../plugins/shared/ui/text';
+import {
+  inputSourceChoices,
+  inputSourcePreferences,
+} from '../../../../plugins/shared/ui/inputSourcePreferences';
 import {
   notifyQuickToolsLocalChange,
   subscribeQuickToolsExternalApply,
-} from './quickToolsSettingsBus';
+} from '../../../../plugins/shared/quickToolsSettingsBus';
 
 export type { QuickToolsDeployment, QuickToolsInventory };
 

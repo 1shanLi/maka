@@ -18,16 +18,19 @@
  */
 
 import { mount, signal, Text, View } from 'nsh';
-import { BakaChoiceCard } from '../../app/BakaChoiceCard';
+import { BakaChoiceCard } from '../../../../../plugins/agent/conversations/ui/BakaChoiceCard';
 import {
   bakaChoiceEntryKey,
   bakaChoiceItemKey,
   type BakaOpenChoiceLike,
   resolveBakaChoiceNavPosition,
-} from '../../app/bakaChoicesCore';
-import { BakaComposerActions } from '../../app/BakaComposerActions';
+} from '../../../../../plugins/shared/bakaChoicesCore';
+import { BakaComposerActions } from '../../../../../plugins/agent/conversations/ui/BakaComposerActions';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { dispatchPinnedPromptTemplate, type PromptTemplate } from '../../app/promptTemplatesCore';
+import {
+  dispatchPinnedPromptTemplate,
+  type PromptTemplate,
+} from '../../../../../plugins/shared/ui/promptTemplatesCore';
 import { Button } from '@maka-agent/ui';
 
 installWorkbenchLocaleCatalog();

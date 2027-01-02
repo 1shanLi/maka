@@ -27,8 +27,8 @@ import {
   resolveAuthoritativeCatalogRow,
   shouldApplyAuthoritativeSession,
   updateMountedCatalogStatus,
-} from '../app/catalogStatus.ts';
-import { isKnownSessionNewerRead } from '../app/timelineMarksCore.ts';
+} from '../../../../plugins/shared/catalogStatus.ts';
+import { isKnownSessionNewerRead } from '../../../../plugins/shared/timelineMarksCore.ts';
 
 function row(id, overrides = {}) {
   return {

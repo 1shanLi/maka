@@ -30,7 +30,7 @@ import {
   shouldAcknowledgeBakaReply,
   summarizeBakaReplyExcerpt,
   summarizeTextExcerpt,
-} from '../app/bakaTranscriptCore.ts';
+} from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
 import {
   appendDistinctDraftQuotes,
   restoredDraftQuotes,
@@ -57,9 +57,13 @@ import {
   roomTurnNeedsBackfill,
   chatTurnVisibility,
   userAuthored,
-} from '../app/history.ts';
-import { groupHasAgentMessages, projectProcessGroups, turnOutcome } from '../app/processGroups.ts';
-import { buildTurnNavigationItems } from '../app/turnNavigationCore.ts';
+} from '../../../../plugins/shared/ui/history.ts';
+import {
+  groupHasAgentMessages,
+  projectProcessGroups,
+  turnOutcome,
+} from '../../../../plugins/agent/conversations/ui/processGroups.ts';
+import { buildTurnNavigationItems } from '../../../../plugins/shared/ui/turnNavigationCore.ts';
 
 const SESSION = 'baka-session';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

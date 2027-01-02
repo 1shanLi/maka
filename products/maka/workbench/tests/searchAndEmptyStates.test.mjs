@@ -25,9 +25,12 @@ import {
   isInvalidExplicitPrQuery,
   parseLaunchpadPrNumber,
   readLaunchpadFiles,
-} from '../app/stage/launchpadCore.ts';
-import { beginRoomSearch, resolveRoomSearchSuccess } from '../app/roomMessage.ts';
-import { mergeCollapsedDiffPaths } from '../app/workingChanges.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/stage/launchpadCore.ts';
+import {
+  beginRoomSearch,
+  resolveRoomSearchSuccess,
+} from '../../../../plugins/shared/ui/roomMessage.ts';
+import { mergeCollapsedDiffPaths } from '../../../../plugins/workspace/workspace-files/ui/workingChanges.ts';
 
 test('Launchpad takes the first eight files across candidate batches, skipping directories', async () => {
   const dir = { kind: 'directory' };

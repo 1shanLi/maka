@@ -45,28 +45,40 @@ import {
   type ResolvedTheme,
 } from '@maka-agent/ui';
 import type { UiToolkit } from '../../../../../packages/plugin-sdk/src/workbench.js';
-import { CompactionDivider, NoteDivider } from '../../app/CompactionDivider';
-import { ConversationFindBar } from '../../app/ConversationFindBar';
-import { FileDropHint } from '../../app/FileDropHint';
+import {
+  CompactionDivider,
+  NoteDivider,
+} from '../../../../../plugins/agent/conversations/ui/CompactionDivider';
+import { ConversationFindBar } from '../../../../../plugins/agent/conversations/ui/ConversationFindBar';
+import { FileDropHint } from '../../../../../plugins/agent/composer/ui/FileDropHint';
 import type { DataTableColumn, DataTableRef } from 'nsh/base';
 import { RelayBar } from '../../app/floating/RelayBar';
 import { Icon, isIconName } from '../../app/Icon';
-import { ImageThumbnail } from '../../app/ImageThumbnail';
-import { MarkdownImageView } from '../../app/MarkdownImage';
+import { ImageThumbnail } from '../../../../../plugins/shared/ui/ImageThumbnail';
+import { MarkdownImageView } from '../../../../../plugins/shared/ui/MarkdownImage';
 import { MirrorBrowser } from '../../app/MirrorBrowser';
-import { SidebarFoldRow, SidebarSectionChevron } from '../../app/SidebarFoldRow';
-import { TerminalFindBar } from '../../app/TerminalFindBar';
-import { TokenCount } from '../../app/TokenCount';
-import { DocxDocumentView, type DocxFileView } from '../../app/viewers/DocxDocumentView';
-import { MediaViewer } from '../../app/viewers/MediaViewer';
-import { dataTableStyles, PreviewTable } from '../../app/viewers/PreviewTable';
+import {
+  SidebarFoldRow,
+  SidebarSectionChevron,
+} from '../../../../../plugins/agent/conversations/ui/SidebarFoldRow';
+import { TerminalFindBar } from '../../../../../plugins/workspace/workspace-files/ui/TerminalFindBar';
+import { TokenCount } from '../../../../../plugins/shared/ui/TokenCount';
+import {
+  DocxDocumentView,
+  type DocxFileView,
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/DocxDocumentView';
+import { MediaViewer } from '../../../../../plugins/workspace/workspace-files/ui/viewers/MediaViewer';
+import {
+  dataTableStyles,
+  PreviewTable,
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/PreviewTable';
 import {
   createSelectionQuestion,
   SelectionQuestionGuard,
   type SelectionAsk,
-} from '../../app/viewers/SelectionAsk';
-import type { TableAskController } from '../../app/viewers/TableAsk';
-import { HostProvider, type Host } from '../../app/host';
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/SelectionAsk';
+import type { TableAskController } from '../../../../../plugins/workspace/workspace-files/ui/viewers/TableAsk';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 
 type ThemePresetId = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

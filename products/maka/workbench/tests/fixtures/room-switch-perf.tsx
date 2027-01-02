@@ -26,12 +26,12 @@ import type {
   AgentSession,
   HistoryPosition,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Host } from '../../app/host';
-import { HostProvider } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RoomReactionStrip } from '../../app/RoomReactions';
-import { createRoomWorkspace } from '../../app/RoomWorkspace';
-import { DEFAULT_SCROLL_POSITION_KEY_PREFIX } from '../../app/sessionScrollPositionCore';
+import { RoomReactionStrip } from '../../../../../plugins/agent/conversations/ui/RoomReactions';
+import { createRoomWorkspace } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
+import { DEFAULT_SCROLL_POSITION_KEY_PREFIX } from '../../../../../plugins/agent/conversations/ui/sessionScrollPositionCore';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 const BASE_TIME = 1_760_000_000_000;

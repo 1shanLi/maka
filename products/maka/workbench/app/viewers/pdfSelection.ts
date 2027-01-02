@@ -17,14 +17,17 @@
  * under the License.
  */
 
-import { MAX_QUOTE_UTF8_BYTES, validExcerpt } from '../stageFileQuote';
+import {
+  MAX_QUOTE_UTF8_BYTES,
+  validExcerpt,
+} from '../../../../../plugins/workspace/workspace-files/ui/stageFileQuote';
 import type {
   PdfAnchor,
   PdfEndpoint,
   PdfSelectionCommand,
   PdfSelectionEvent,
   PdfTextRange,
-} from './pdfTransport';
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/pdfTransport';
 
 type Page = {
   pageNumber: number;

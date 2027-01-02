@@ -22,7 +22,7 @@ import test from 'node:test';
 import {
   isDesktopCapabilitySupportedOnOs,
   requiredGrantsForDesktopCapability,
-} from '../app/desktopLeasePolicy.ts';
+} from '../../../../plugins/shared/desktopLeasePolicy.ts';
 
 test('Windows enables only keyMapping and keeps menuBarItems unsupported', () => {
   assert.equal(isDesktopCapabilitySupportedOnOs('keyMapping', 'windows'), true);

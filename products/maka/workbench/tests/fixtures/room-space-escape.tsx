@@ -20,11 +20,11 @@
 import { host as shell, mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import type { AgentSession } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Host } from '../../app/host';
-import { HostProvider } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RoomTimeline } from '../../app/RoomWorkspace';
-import { CHAT_PACKAGE, type RoomLayout } from '../../app/roomSpacesCore';
+import { RoomTimeline } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
+import { CHAT_PACKAGE, type RoomLayout } from '../../../../../plugins/shared/ui/roomSpacesCore';
 
 const POKER_BINDING = {
   id: 'poker',

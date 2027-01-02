@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBakaTranscriptCore } from '../app/bakaTranscriptCore.ts';
+import { createBakaTranscriptCore } from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
 import {
   accessibleLinkNames,
   aggregateSessionAssetMentions,
@@ -51,7 +51,7 @@ import {
   rowTextCoverage,
   SessionAssetIndex,
   toRowCoverageSummary,
-} from '../app/sessionLinksCore.ts';
+} from '../../../../plugins/agent/conversations/ui/sessionLinksCore.ts';
 
 function makeAnchor(overrides = {}) {
   return {

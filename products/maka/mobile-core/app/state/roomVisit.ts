@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { resolveRoomVisit } from '../../../workbench/app/timelineMarksCore.ts';
+import { resolveRoomVisit } from '../../../../../plugins/shared/timelineMarksCore.ts';
 import type { AgentRoomMessage, AgentSession, HistoryPosition } from '../bridge';
 
 type VisitRow = Pick<AgentRoomMessage, 'id' | 'sequence'> & {

@@ -23,7 +23,7 @@ import {
   formatExpiryDate,
   parseExpiryDate,
   requestFilterChange,
-} from '../app/memorySettingsCore.ts';
+} from '../../../../plugins/shared/memorySettingsCore.ts';
 
 test('formatExpiryDate formats local-timezone milliseconds as YYYY-MM-DD and handles empty inputs', () => {
   assert.equal(formatExpiryDate(null), '');

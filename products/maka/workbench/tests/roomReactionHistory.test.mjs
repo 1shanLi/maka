@@ -25,7 +25,11 @@ import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
 
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../app/RoomReactions.tsx', import.meta.url))],
+  entryPoints: [
+    fileURLToPath(
+      new URL('../../../../plugins/agent/conversations/ui/RoomReactions.tsx', import.meta.url),
+    ),
+  ],
   format: 'cjs',
   tsconfigRaw: {},
   write: false,

@@ -27,8 +27,8 @@ import {
   useBoundField,
   useRepeatScope,
   useSpecRuntime,
-} from '../../../workbench/app/spec/runtime';
-import type { SpecSession } from '../../../workbench/app/spec/session';
+} from '../../../../../plugins/shared/ui/spec/runtime';
+import type { SpecSession } from '../../../../../plugins/shared/ui/spec/session';
 import { tr } from '../locale';
 import { spacing, type } from '../theme/tokens';
 import { ActionButton } from '../ui/ActionButton';

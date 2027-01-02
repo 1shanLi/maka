@@ -41,7 +41,7 @@ import {
   resolveTerminalBackingSession,
   shouldDispatchFileToExtensionStage,
   WORKSPACE_FILES_PACKAGE_ID,
-} from '../app/stage/launchpadCore.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/stage/launchpadCore.ts';
 
 test('Baka header hides workspace label and files button/menu while keeping desktop stage toggle', () => {
   const openFiles = () => {};

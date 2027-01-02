@@ -39,7 +39,7 @@ import {
   previewQuickQaQuote,
   QUICK_QA_HISTORY_DETAIL_CHARS,
   utf8ByteLength,
-} from '../app/quickQaSelection.ts';
+} from '../../../../plugins/shared/quickQaSelection.ts';
 
 function createTestSignal(initial) {
   let value = initial;

@@ -19,12 +19,12 @@
 
 import { mount, Text, View } from 'nsh';
 import type { UiHost } from '../../../../../packages/plugin-sdk/src/workbench';
-import { ChangesStudio } from '../../app/ChangesStudio';
-import { createHost, HostProvider } from '../../app/host';
+import { ChangesStudio } from '../../../../../plugins/workspace/workspace-files/ui/ChangesStudio';
+import { createHost, HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { currentLocale } from '../../app/locale';
-import { SessionInspector } from '../../app/SessionInspector';
-import { createResources } from '../../app/stage/resources';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
+import { SessionInspector } from '../../../../../plugins/agent/conversations/ui/SessionInspector';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
 import { Button } from '@maka-agent/ui';
 
 function Fixture() {

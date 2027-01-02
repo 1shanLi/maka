@@ -19,7 +19,7 @@
 
 import { Text, View, token, windowSize, type ViewStyle } from 'nsh';
 import { ShimmerText } from '../ui/ThinkingMark';
-import type { SpecComponentRegistry } from '../../../workbench/app/spec/runtime';
+import type { SpecComponentRegistry } from '../../../../../plugins/shared/ui/spec/runtime';
 import { tr } from '../locale';
 import { spacing, type } from '../theme/tokens';
 import { EmptyState } from '../ui/EmptyState';

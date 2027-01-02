@@ -17,10 +17,7 @@
  * under the License.
  */
 
-import {
-  validSelection,
-  type Selection,
-} from '../../agent/composer/ui/composerCompletionSyntax.ts';
+import { validSelection, type Selection } from '../composerCompletionSyntax.ts';
 
 export const PROMPT_TEMPLATE_PREVIEW_MAX_LENGTH = 140;
 

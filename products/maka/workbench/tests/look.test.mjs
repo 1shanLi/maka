@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bakaCapsuleColors } from '../app/bakaCapsuleLayout.ts';
+import { bakaCapsuleColors } from '../../../../plugins/agent/conversations/ui/bakaCapsuleLayout.ts';
 import {
   PILL,
   contrast,
@@ -36,7 +36,7 @@ import {
   sameLook,
   sideMarkPalette,
   writeThemeBlock,
-} from '../app/look.ts';
+} from '@maka-agent/ui/tokens';
 
 const withTheme = (look, theme) => ({
   ...look,

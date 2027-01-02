@@ -20,8 +20,8 @@
 import { Button } from '@maka-agent/ui';
 import { mount, signal, Text, View } from 'nsh';
 import type { InteractionRecord } from '../../../../../packages/plugin-sdk/src/generated/runtime.js';
-import { HostProvider, type Host } from '../../app/host';
-import { InteractionComposer } from '../../app/InteractionComposer';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { InteractionComposer } from '../../../../../plugins/agent/conversations/ui/InteractionComposer';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();

@@ -40,26 +40,29 @@ import {
   useResolvedTheme,
 } from '@maka-agent/ui';
 import { Window } from 'nsh/desktop';
-import { mainWindowTitleBar, WINDOW_MIN_SIZE } from './chrome';
+import { mainWindowTitleBar, WINDOW_MIN_SIZE } from '../../../../plugins/shared/ui/chrome';
 import { resolveBootPhase } from './plugins/bootTargets';
 import { createPlugins } from './plugins/registry';
 import { PluginInstances, renderContribution } from './plugins/RuntimeView';
-import { errorText, renderText } from './text';
-import { tr } from './locale';
+import { errorText, renderText } from '../../../../plugins/shared/ui/text';
+import { tr } from '../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from './localeCatalog';
-import { appIcons, supportsAppIcon } from './appIcons';
-import { initializeAppearance } from './appearance';
-import { initializeComposerToolbar } from './composerToolbar';
-import { initializeSidebarPreferences, sidebarPreferences } from './sidebarPreferences';
-import { initializeInputSourcePreferences } from './inputSourcePreferences';
-import { initializeTrayMenuPreferences } from './trayMenuPreferences';
+import { appIcons, supportsAppIcon } from '../../../../plugins/settings/settings/ui/appIcons';
+import { initializeAppearance } from '../../../../plugins/shared/ui/appearance';
+import { initializeComposerToolbar } from '../../../../plugins/shared/ui/composerToolbar';
+import {
+  initializeSidebarPreferences,
+  sidebarPreferences,
+} from '../../../../plugins/shared/ui/sidebarPreferences';
+import { initializeInputSourcePreferences } from '../../../../plugins/shared/ui/inputSourcePreferences';
+import { initializeTrayMenuPreferences } from '../../../../plugins/settings/settings/ui/trayMenuPreferences';
 
 import { registerWorkbenchHoldDictation } from './holdDictation';
 import { workbenchUiRuntime } from './uiRuntime';
-import { DesktopLeaseDialog } from './DesktopLeaseDialog';
-import { openDesktopLeaseSystemPermissions } from './desktopLeaseHost';
-import { LoadingState } from './Loading';
-import { appUpdater } from './appUpdater';
+import { DesktopLeaseDialog } from '../../../../plugins/settings/settings/ui/DesktopLeaseDialog';
+import { openDesktopLeaseSystemPermissions } from '../../../../plugins/shared/ui/desktopLeaseHost';
+import { LoadingState } from '../../../../plugins/shared/ui/Loading';
+import { appUpdater } from '../../../../plugins/shared/ui/appUpdater';
 import { nativeDesktop } from './nativeDesktop';
 
 function BrandBootState() {

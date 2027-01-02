@@ -39,7 +39,7 @@ import {
   unreadAfter,
   unreadPlacement,
   unreadReplyTurn,
-} from '../app/timelineMarksCore.ts';
+} from '../../../../plugins/shared/timelineMarksCore.ts';
 
 const day = (d, h = 9) => new Date(2026, 11, d, h).getTime();
 // Entries: { key, turn, at?, rows?, own?, reply? }

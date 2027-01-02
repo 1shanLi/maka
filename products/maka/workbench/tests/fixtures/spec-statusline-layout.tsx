@@ -19,7 +19,7 @@
 
 import { mount, Scroll, View } from 'nsh';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { SpecView } from '../../app/SpecView';
+import { SpecView } from '../../../../../plugins/shared/ui/SpecView';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 installWorkbenchLocaleCatalog();

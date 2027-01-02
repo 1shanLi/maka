@@ -24,6 +24,10 @@ import { createPendingRecovery } from './pendingRecovery';
 import { record, settingsValue } from '../settingsReply';
 import { createTransientText, createText, errorText, message, UiError } from './text';
 import type {
+  AgentWorkspace,
+  AgentWorkspaceSelection,
+} from '../../../packages/plugin-sdk/src/index.js';
+import type {
   ClientOperation,
   CredentialStatus,
   CredentialVersionBasis,
@@ -32,6 +36,16 @@ import type {
 } from '../../../packages/plugin-sdk/src/generated/runtime';
 
 export { settingsValue };
+
+export interface ConfigurationWorkspace {
+  workspace: Signal<AgentWorkspace | null>;
+  picker: Signal<number | null>;
+  busy: () => boolean;
+  global: () => void;
+  open: () => void;
+  close: (instance: number) => boolean;
+  choose: (selection: AgentWorkspaceSelection) => Promise<void>;
+}
 
 export const credentialBasis = (status: CredentialStatus | null): CredentialVersionBasis | null =>
   status?.configured && status.credentialId !== null && status.revision !== null

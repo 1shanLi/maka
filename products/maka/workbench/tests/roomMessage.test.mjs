@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildPdfQuote } from '../app/stageFileQuote.ts';
+import { buildPdfQuote } from '../../../../plugins/workspace/workspace-files/ui/stageFileQuote.ts';
 import {
   appendRoomPrompt,
   applyRoomWatchUpdate,
@@ -52,7 +52,7 @@ import {
   roomStoppingDeliveries,
   visibleRoomExtraMentions,
   visibleRoomMessageMentions,
-} from '../app/roomMessage.ts';
+} from '../../../../plugins/shared/ui/roomMessage.ts';
 
 const REMOTE_ROOT = 'a'.repeat(64);
 const REMOTE_SESSION = `maka://root/${REMOTE_ROOT}/session/remote_1`;

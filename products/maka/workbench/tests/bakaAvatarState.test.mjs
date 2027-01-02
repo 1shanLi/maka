@@ -28,15 +28,15 @@ import {
   visualState,
   deriveBakaAvatarState,
   needsStandaloneBakaSelfCatalog,
-} from '../app/bakaAvatarState.ts';
+} from '../../../../plugins/shared/ui/bakaAvatarState.ts';
 import {
   createBakaAvatarDriver,
   createBakaAvatarMotion,
   sampleBakaAvatarPose,
   setBakaAvatarMotionState,
   stepBakaAvatarMotion,
-} from '../app/bakaAvatarMotion.ts';
-import { resolveBakaHiddenTailAnchorKey } from '../app/bakaTranscriptCore.ts';
+} from '../../../../plugins/shared/ui/bakaAvatarMotion.ts';
+import { resolveBakaHiddenTailAnchorKey } from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const localesDir = join(here, '..', 'locales');

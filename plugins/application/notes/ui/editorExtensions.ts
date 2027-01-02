@@ -31,7 +31,7 @@ import {
   type RichExtensionClass,
   type RichPluginSpec,
 } from 'nsh/base';
-import type { IconName } from '../../../../products/maka/workbench/app/Icon';
+import type { IconName } from '../../../shared/iconNames';
 import { tr, type MessageKey } from '../../../shared/ui/locale';
 import { createCalloutBlockView, type CalloutBlockCallbacks } from './blocks/CalloutBlockView';
 import { createCanvasBlockView, type CanvasBlockCallbacks } from './blocks/CanvasBlockView';

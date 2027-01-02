@@ -18,13 +18,16 @@
  */
 
 import { mount, Scroll, signal, Text, View } from 'nsh';
-import { createAppUpdater } from '../../app/appUpdater';
-import type { UpdaterSnapshot } from '../../app/appUpdaterCore';
+import { createAppUpdater } from '../../../../../plugins/shared/ui/appUpdater';
+import type { UpdaterSnapshot } from '../../../../../plugins/shared/appUpdaterCore';
 import { Toaster } from '../../app/Feedback';
-import { createToastStore } from '../../app/toastStore';
+import { createToastStore } from '../../../../../plugins/shared/toastStore';
 import { Button, useResolvedTheme } from '@maka-agent/ui';
-import { WhatsNewOverlay, WhatsNewSidebarCard } from '../../app/WhatsNew';
-import { createWhatsNewController } from '../../app/whatsNewState';
+import {
+  WhatsNewOverlay,
+  WhatsNewSidebarCard,
+} from '../../../../../plugins/agent/conversations/ui/WhatsNew';
+import { createWhatsNewController } from '../../../../../plugins/shared/ui/whatsNewState';
 import { DEFAULT_SIDEBAR_WIDTH, isBrowserDocked, isCompactViewport } from '../../app/Workbench';
 
 const LONG_NOTES = [

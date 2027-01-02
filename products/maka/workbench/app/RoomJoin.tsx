@@ -34,14 +34,23 @@ import type {
   AgentSession,
   AgentWorkspaceSelection,
 } from '../../../../packages/plugin-sdk/src/index.js';
-import { HostProvider, searchRoomAgents, useHost, type Host, type Output } from './host';
+import {
+  HostProvider,
+  searchRoomAgents,
+  useHost,
+  type Host,
+  type Output,
+} from '../../../../plugins/shared/ui/host';
 import { Icon } from './Icon';
-import { tr } from './locale';
-import { DialogFooter, DialogHeader, ModalDialog } from './ModalDialog';
-import { RoleSelect } from './RoleSelect';
-import type { RoleSummary } from './roleSettingsState';
-import { RoomHomeLabel, roomRoleAccess } from './RoomAgentLabels';
-import { roomInviteNavigation } from './roomInviteNavigation';
+import { tr } from '../../../../plugins/shared/ui/locale';
+import { DialogFooter, DialogHeader, ModalDialog } from '../../../../plugins/shared/ui/ModalDialog';
+import { RoleSelect } from '../../../../plugins/agent/conversations/ui/RoleSelect';
+import type { RoleSummary } from '../../../../plugins/shared/ui/roleSettingsState';
+import {
+  RoomHomeLabel,
+  roomRoleAccess,
+} from '../../../../plugins/agent/conversations/ui/RoomAgentLabels';
+import { roomInviteNavigation } from '../../../../plugins/shared/ui/roomInviteNavigation';
 import {
   defaultJoinRootId,
   isJoinHostAvailable,
@@ -49,11 +58,11 @@ import {
   reconcileJoinRootId,
   shouldShowJoinHostPicker,
 } from './roomJoinState';
-import { roomResult, workspaceTailName } from './roomMessage';
-import type { RootInfo } from './scopedRoots';
+import { roomResult, workspaceTailName } from '../../../../plugins/shared/ui/roomMessage';
+import type { RootInfo } from '../../../../plugins/shared/ui/scopedRoots';
 
-import { Input } from './Workbench';
-import { WorkspacePicker } from './WorkspacePicker';
+import { Input } from '../../../../plugins/shared/ui/WorkbenchOverlays';
+import { WorkspacePicker } from '../../../../plugins/shared/ui/WorkspacePicker';
 
 type Props = {
   roots(): readonly RootInfo[];

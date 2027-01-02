@@ -19,7 +19,11 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { communityRepository, communitySearchUrl, inspectCommunity } from '../app/community.ts';
+import {
+  communityRepository,
+  communitySearchUrl,
+  inspectCommunity,
+} from '../../../../plugins/shared/ui/community.ts';
 
 test('GitHub search keeps the selected topic, pagination and filters under client control', async () => {
   const { url } = communitySearchUrl('看板 topic:else archived:true', 40, 'room');

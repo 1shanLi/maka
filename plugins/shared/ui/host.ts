@@ -76,6 +76,29 @@ export type Output<E extends Endpoint, M extends string> = M extends keyof Servi
     ? O
     : never
   : never;
+
+export type DesktopPermissionMicrophone =
+  | 'granted'
+  | 'denied'
+  | 'notDetermined'
+  | 'restricted'
+  | 'unknown';
+export type DesktopGrantState = 'missing' | 'effective' | 'pendingRestart';
+export type DesktopStatus =
+  | { supported: false }
+  | {
+      supported: true;
+      application: string;
+      canReveal: boolean;
+      bundlePath?: string | null;
+      canRestart: boolean;
+      microphone: DesktopPermissionMicrophone;
+      accessibility: DesktopGrantState;
+      screen_recording: DesktopGrantState;
+      input_monitoring: DesktopGrantState;
+    };
+export type HostStatus = { local: boolean; status: Output<'agent', 'hostPermissions'> };
+export type Observation = HostStatus['status']['grants'][number]['state'] | DesktopGrantState;
 type Subscription<T> = { next(): Promise<T | null>; close(): Promise<void> };
 type FileSubscription = { readFile(): Promise<FileView>; close(): Promise<void> };
 type StreamMethod<E extends Endpoint> = E extends 'agent'
@@ -418,17 +441,10 @@ export function createHost(application: UiHost) {
       return nativeHost.wslDistro ?? null;
     },
     desktopPermissionSettings: () =>
-      nativeHost.desktopPermissionSettings() as Promise<
-        import('../../../products/maka/workbench/app/permissionSettingsState').DesktopStatus
-      >,
-    hostPermissionSettings: () =>
-      nativeHost.hostPermissionSettings() as Promise<
-        import('../../../products/maka/workbench/app/permissionSettingsState').HostStatus
-      >,
+      nativeHost.desktopPermissionSettings() as Promise<DesktopStatus>,
+    hostPermissionSettings: () => nativeHost.hostPermissionSettings() as Promise<HostStatus>,
     observePermissionSetting: (subject: string, grant: string) =>
-      nativeHost.observePermissionSetting(subject, grant) as Promise<
-        import('../../../products/maka/workbench/app/permissionSettingsState').Observation | null
-      >,
+      nativeHost.observePermissionSetting(subject, grant) as Promise<Observation | null>,
     cancelMicrophoneRequest: () => nativeHost.cancelMicrophoneRequest(),
     revealPermissionApplication: (host: boolean) => nativeHost.revealPermissionApplication(host),
     performPermissionSetting: (subject: string, action: string, grant: string) =>

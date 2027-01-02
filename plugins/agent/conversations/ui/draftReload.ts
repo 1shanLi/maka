@@ -18,10 +18,7 @@
  */
 
 import type { QuoteRef } from '../../../../packages/plugin-sdk/src/index.js';
-import type {
-  DraftWriteQueue,
-  LoadedQueuedDraft,
-} from '../../../../products/maka/workbench/app/draftWriteQueue';
+import type { DraftWriteQueue, LoadedQueuedDraft } from './draftWriteQueue';
 import { draftQuoteLimit, mergeRestoredIntoHeldDraft, restoredDraftQuotes } from './sendReceipt.ts';
 
 export type DraftReloadDecision = 'ignore' | 'advance' | 'apply';

@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advanceWorkMetadataThrough, applyWorkTailThought } from '../app/history.ts';
+import {
+  advanceWorkMetadataThrough,
+  applyWorkTailThought,
+} from '../../../../plugins/shared/ui/history.ts';
 import {
   activeGroupToolActivity,
   canonicalCallForTool,
@@ -29,8 +32,11 @@ import {
   resolvedWorkKinds,
   resolveActiveGroupTitle,
   shouldSuppressRedundantWorkingGroup,
-} from '../app/processGroups.ts';
-import { runningToolActivityTitle, updateToolActivity } from '../app/toolActivity.ts';
+} from '../../../../plugins/agent/conversations/ui/processGroups.ts';
+import {
+  runningToolActivityTitle,
+  updateToolActivity,
+} from '../../../../plugins/agent/conversations/ui/toolActivity.ts';
 
 const labels = {
   preparing: 'Preparing tool',

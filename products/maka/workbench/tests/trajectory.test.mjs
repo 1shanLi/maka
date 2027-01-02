@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectProcessGroups } from '../app/processGroups.ts';
+import { projectProcessGroups } from '../../../../plugins/agent/conversations/ui/processGroups.ts';
 import {
   projectTrajectory,
   resolveToolTiming,
@@ -39,7 +39,7 @@ import {
   trajectoryZoomAnchorFromRange,
   trajectoryZoomAnchorRange,
   visibleTrajectory,
-} from '../app/trajectory.ts';
+} from '../../../../plugins/agent/conversations/ui/trajectory.ts';
 
 function mulberry32(seed) {
   let a = seed >>> 0;

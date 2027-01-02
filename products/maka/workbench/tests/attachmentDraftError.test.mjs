@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { errorMessage, errorText, message } from '../app/text-value.ts';
+import { errorMessage, errorText, message } from '../../../../plugins/shared/ui/text-value.ts';
 
 const enCatalog = JSON.parse(readFileSync(new URL('../locales/en.json', import.meta.url), 'utf8'));
 

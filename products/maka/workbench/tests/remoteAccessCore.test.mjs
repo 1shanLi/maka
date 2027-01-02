@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pairingQr } from '../app/pairingQr.ts';
+import { pairingQr } from '../../../../plugins/shared/pairingQr.ts';
 import {
   buildUnifiedDevices,
   classifyRemoteError,
@@ -31,7 +31,7 @@ import {
   resolveJoinRole,
   resolveQrChannels,
   resolveRemoteAccessAnchorSubpage,
-} from '../app/remoteAccessCore.ts';
+} from '../../../../plugins/shared/remoteAccessCore.ts';
 
 const joinInput = {
   directoryRole: 'none',

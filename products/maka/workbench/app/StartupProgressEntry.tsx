@@ -19,8 +19,8 @@
 
 import { Canvas, cleanup, Text, View, host as shell, mount, reduceMotion, signal } from 'nsh';
 import { Window } from 'nsh/desktop';
-import { mainWindowTitleBar, WINDOW_MIN_SIZE } from './chrome';
-import { tr } from './locale';
+import { mainWindowTitleBar, WINDOW_MIN_SIZE } from '../../../../plugins/shared/ui/chrome';
+import { tr } from '../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from './localeCatalog';
 import {
   Button,

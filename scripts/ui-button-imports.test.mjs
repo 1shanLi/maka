@@ -59,7 +59,7 @@ test('ignores comments, strings, templates, JSX text, and type-only imports whil
 
   // Real repo file containing a regex literal with a backtick (skillMessageCore.ts).
   const skillMsg = readFileSync(
-    fileURLToPath(new URL('../products/maka/workbench/app/skillMessageCore.ts', import.meta.url)),
+    fileURLToPath(new URL('../plugins/shared/ui/skillMessageCore.ts', import.meta.url)),
     'utf8',
   );
   assert.equal(hasBareButtonImport(skillMsg), false);

@@ -28,7 +28,7 @@ import {
   hitDropTarget,
   intersectRect,
   moveArrayItem,
-} from '../app/dragDropCore.ts';
+} from '../../../../plugins/shared/dragDropCore.ts';
 
 test('intersectRect clips overlapping rects and rejects disjoint ones', () => {
   assert.deepEqual(

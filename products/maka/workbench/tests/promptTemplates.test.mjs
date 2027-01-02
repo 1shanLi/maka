@@ -42,7 +42,7 @@ import {
   resolveSlashCompletionItems,
   upsertPromptTemplate,
   validatePromptTemplateDraft,
-} from '../app/promptTemplatesCore.ts';
+} from '../../../../plugins/shared/ui/promptTemplatesCore.ts';
 
 function makeTemplate(overrides = {}) {
   return {

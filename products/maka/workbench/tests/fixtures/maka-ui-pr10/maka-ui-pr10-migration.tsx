@@ -49,30 +49,45 @@ import {
 } from '@maka-agent/ui';
 import type { UiToolkit } from '../../../../../../packages/plugin-sdk/src/workbench.js';
 import type { ComposerSendStatus } from '../../../../../../packages/plugin-sdk/src/composer-view.js';
-import { AnswerSourceList, SourceChip, type AnswerSource } from '../../../app/AnswerSources';
-import { ChoiceIndicator } from '../../../app/ChoiceIndicator';
-import { CompactReplyFooter, LocalMessageCopy } from '../../../app/CompactReplyFooter';
+import {
+  AnswerSourceList,
+  SourceChip,
+  type AnswerSource,
+} from '../../../../../../plugins/shared/ui/AnswerSources';
+import { ChoiceIndicator } from '../../../../../../plugins/shared/ui/ChoiceIndicator';
+import {
+  CompactReplyFooter,
+  LocalMessageCopy,
+} from '../../../../../../plugins/shared/ui/CompactReplyFooter';
 import { ConversationSelectionBar } from '../../../../../../plugins/agent/conversations/ui/ForwardMessagesDialog';
 import type { ForwardDestinations } from '../../../../../../plugins/agent/conversations/ui/forwardMessages';
-import { ForwardedMessagesButton } from '../../../app/ForwardedMessages';
-import { HostProvider, type Host } from '../../../app/host';
+import { ForwardedMessagesButton } from '../../../../../../plugins/shared/ui/ForwardedMessages';
+import { HostProvider, type Host } from '../../../../../../plugins/shared/ui/host';
 import { Icon, isIconName } from '../../../app/Icon';
 import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
-import { MarkdownToc } from '../../../app/MarkdownToc';
-import type { TocHeadingItem } from '../../../app/markdownTocModel';
-import { MessageQuotes } from '../../../app/MessageQuotes';
+import { MarkdownToc } from '../../../../../../plugins/agent/conversations/ui/MarkdownToc';
+import type { TocHeadingItem } from '../../../../../../plugins/shared/markdownTocModel';
+import { MessageQuotes } from '../../../../../../plugins/shared/ui/MessageQuotes';
 import {
   MessageSelectCheckbox,
   type MessageBatchExportController,
-} from '../../../app/MessageSelectionBar';
+} from '../../../../../../plugins/agent/conversations/ui/MessageSelectionBar';
 
 installWorkbenchLocaleCatalog();
-import { PendingMessage } from '../../../app/PendingMessage';
-import { SideCardFrame, SideHeader, SideNotes, SideQuotes } from '../../../app/SideQuestionCard';
-import { StreamText } from '../../../app/StreamText';
-import { DayDivider, NewDivider } from '../../../app/TimelineDividers';
-import { UserMessageBody } from '../../../app/UserMessageBody';
-import { VoiceCallCard } from '../../../app/VoiceCallCard';
+import { PendingMessage } from '../../../../../../plugins/shared/ui/PendingMessage';
+import {
+  SideCardFrame,
+  SideHeader,
+  SideNotes,
+  SideQuotes,
+} from '../../../../../../plugins/agent/conversations/ui/SideQuestionCard';
+import { StreamText } from '../../../../../../plugins/shared/ui/StreamText';
+import {
+  DayDivider,
+  NewDivider,
+} from '../../../../../../plugins/agent/conversations/ui/TimelineDividers';
+import { UserMessageBody } from '../../../../../../plugins/shared/ui/UserMessageBody';
+import { VoiceCallCard } from '../../../../../../plugins/agent/conversations/ui/VoiceCallCard';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

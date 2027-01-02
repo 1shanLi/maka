@@ -30,12 +30,12 @@ import type {
 } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { activate } from '../../../../../plugins/agent/conversations/ui/index';
 import { RoomView } from '../../../../../plugins/agent/conversations/ui/RoomView';
-import { createHost, HostProvider, type Host } from '../../app/host';
+import { createHost, HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RoomTimeline } from '../../app/RoomWorkspace';
-import { createResources } from '../../app/stage/resources';
+import { RoomTimeline } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
 import { Button, useResolvedTheme } from '@maka-agent/ui';
-import { Header } from '../../app/WorkbenchHeader';
+import { Header } from '../../../../../plugins/agent/conversations/ui/WorkbenchHeader';
 
 type Scene = 'stage' | 'room-guest' | 'room-members' | 'sources';
 

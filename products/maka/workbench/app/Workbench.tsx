@@ -40,27 +40,48 @@ import {
   type JSX,
   type ViewRef,
 } from 'nsh';
-import {
-  ContextMenu as BaseContextMenu,
-  Presence,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from 'nsh/base';
-import { WorkbenchInput as BaseInput } from './WorkbenchInput';
+import { Presence, ResizablePanel, ResizablePanelGroup } from 'nsh/base';
 import brandMark from './assets/tray-bold.svg';
 import {
   MakaUiProvider,
   MOTION_TOKENS,
   MOTION_TW,
-  dropdownMotionConfig,
   resolveInsetPanelShadow,
   resolveThemeNominalRadius,
   useResolvedTheme,
   useUiRuntime,
   type UiRuntimeContract,
 } from '@maka-agent/ui';
-import { SidebarToggle } from './WorkbenchHeader';
-import { tr, isRtlLayout } from './locale';
+import {
+  brandWidth,
+  canDockPreview,
+  createPreviewDialog,
+  inlineSidebarTitle,
+  isBrowserDocked,
+  sidebarActionGap,
+  sidebarMin,
+  sidebarTitleButtonStyle,
+  sidebarTitleHeight,
+  sidebarTopInset,
+  sideCardWidth,
+  titleGap,
+  titleStart,
+  workbenchGap,
+  workbenchLayout,
+} from '../../../../plugins/shared/ui/workbenchLayout';
+export {
+  canDockPreview,
+  createPreviewDialog,
+  isBrowserDocked,
+  sidebarActionGap,
+  sidebarTitleButtonStyle,
+  sidebarTopInset,
+  sideCardWidth,
+  workbenchLayout,
+};
+export { ContextMenu, Input, Menu, Popover } from '../../../../plugins/shared/ui/WorkbenchOverlays';
+import { SidebarToggle } from '../../../../plugins/agent/conversations/ui/WorkbenchHeader';
+import { tr, isRtlLayout } from '../../../../plugins/shared/ui/locale';
 import {
   dialogTop,
   ownTitleBar,
@@ -77,7 +98,7 @@ import {
   sidebarToggleSize,
   controlsRight,
   topChromeEdgePadding,
-} from './chrome';
+} from '../../../../plugins/shared/ui/chrome';
 import {
   terminalWorkbenchLayout,
   insetLayout,
@@ -100,11 +121,17 @@ import {
   WORKBENCH_CELL,
   sidePaneVisible,
   type FloatingSideCardPosition,
-} from './sideCardLayout';
-import { sidebarPreferences } from './sidebarPreferences';
-import { sideCardDragContext, type SideCardDragHandle } from './SideQuestionCard';
-import { hasOpenModalSurface, WindowDialog } from './ModalDialog';
-import { createHoldRegistry, createSidebarHoverCore } from './sidebarHoverCore';
+} from '../../../../plugins/shared/sideCardLayout';
+import { sidebarPreferences } from '../../../../plugins/shared/ui/sidebarPreferences';
+import {
+  sideCardDragContext,
+  type SideCardDragHandle,
+} from '../../../../plugins/agent/conversations/ui/SideQuestionCard';
+import { hasOpenModalSurface, WindowDialog } from '../../../../plugins/shared/ui/ModalDialog';
+import {
+  createHoldRegistry,
+  createSidebarHoverCore,
+} from '../../../../plugins/shared/sidebarHoverCore';
 import {
   acquireSidebarHoverHold,
   createSidebarHoverHoldDisposer,
@@ -112,116 +139,22 @@ import {
   sidebarHoverHoldContext,
   sidebarHoverSupported,
   type SidebarHoverAcquireHold,
-} from './sidebarHoverHold';
+} from '../../../../plugins/shared/ui/sidebarHoverHold';
 
 const CELL = WORKBENCH_CELL;
 const terminal = platform.idiom === 'terminal';
-export { DEFAULT_SIDEBAR_WIDTH, MOBILE_BREAKPOINT, SIDE_CARD_WIDTH, isCompactViewport };
-const inlineSidebarTitle = () => inlineTitleBar && !isCompactViewport();
-export const sidebarTopInset = () => (terminal ? 12 : inlineTitleBar ? 0 : safeArea().top);
-const sidebarTitleHeight = () => windowTitleBarHeight() + sidebarTopInset();
-const titleButtonSize = 28;
-export const sidebarActionGap = 2;
-const brandWidth = 36;
-const titleGap = 8;
-export const sidebarTitleButtonStyle = () =>
-  ({
-    width: titleButtonSize,
-    height: titleButtonSize,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: resolveThemeNominalRadius(useResolvedTheme(), 8),
-  }) as const;
-const titleStart = () =>
-  inlineSidebarTitle() ? inlineToggleStart() : topChromeEdgePadding(controlsLeft(true), 16);
-const sidebarMin = () => {
-  if (terminal) return BROWSER_MIN;
-  const leading =
-    titleStart() + (inlineSidebarTitle() ? 0 : brandWidth + titleGap) + sidebarToggleSize();
-  return Math.max(
-    BROWSER_MIN,
-    leading + titleGap + 3 * titleButtonSize + 2 * sidebarActionGap + PANEL_INSET,
-  );
-};
-const GAP = platform.idiom === 'terminal' ? CELL : 0;
+const GAP = workbenchGap;
 const inset = () => (terminal ? 0 : PANEL_INSET);
 const available = () => usableWidth() - 2 * inset();
-/** Clamped on narrow windows so the floating card fits comfortably inside the viewport. */
-export const sideCardWidth = () =>
-  Math.max(0, Math.min(SIDE_CARD_WIDTH, Math.floor(available() * 0.48)));
-
-export function workbenchLayout(sidebar: number, sides: number, preview: boolean) {
-  if (!terminal) {
-    return insetLayout(usableWidth(), sidebar, sides, preview, sidebarMin());
-  }
-  return terminalWorkbenchLayout(available(), sidebar, preview);
-}
-
-export const isBrowserDocked = (options: {
-  expanded: boolean;
-  previewShown?: boolean;
-  previewFullscreen?: boolean;
-}) =>
-  options.expanded &&
-  workbenchLayout(
-    DEFAULT_SIDEBAR_WIDTH,
-    0,
-    Boolean(options.previewShown) && !options.previewFullscreen,
-  ).canDock;
-export const canDockPreview = () => workbenchLayout(DEFAULT_SIDEBAR_WIDTH, 0, true).previewDocked;
-
-export { sidePaneVisible };
-
-export function createPreviewDialog(props: { shown(): boolean; suppressed(): boolean }) {
-  return () => props.shown() && !canDockPreview() && !props.suppressed();
-}
-
-export { acquireSidebarHoverHold, holdSidebarHover };
-
-export { Menu, Popover } from '@maka-agent/ui';
-
-/** `ContextMenu` that automatically holds a floating hover-peek sidebar open while open. */
-export function ContextMenu(props: Parameters<typeof BaseContextMenu>[0]) {
-  const motion = () => dropdownMotionConfig(useResolvedTheme(), 'bottom', 'start');
-  if (!sidebarHoverSupported || !sidebarHoverHoldContext()()) {
-    return <BaseContextMenu {...motion()} {...props} />;
-  }
-  const [own, rest] = split(props, ['onOpenChange']);
-  const open = signal(false);
-  holdSidebarHover(() => rest.open ?? open());
-  return (
-    <BaseContextMenu
-      {...motion()}
-      {...rest}
-      onOpenChange={(event) => {
-        open.set(event.open);
-        own.onOpenChange?.(event);
-      }}
-    />
-  );
-}
-
-/** `Input` that automatically holds a floating hover-peek sidebar open while focused. */
-export function Input(props: Parameters<typeof BaseInput>[0]) {
-  if (!sidebarHoverSupported || !sidebarHoverHoldContext()()) return <BaseInput {...props} />;
-  const [own, rest] = split(props, ['onFocus', 'onBlur']);
-  const focused = signal(Boolean(rest.autoFocus));
-  holdSidebarHover(focused);
-  return (
-    <BaseInput
-      {...rest}
-      onFocus={() => {
-        focused.set(true);
-        own.onFocus?.();
-      }}
-      onBlur={() => {
-        focused.set(false);
-        own.onBlur?.();
-      }}
-    />
-  );
-}
+export {
+  acquireSidebarHoverHold,
+  DEFAULT_SIDEBAR_WIDTH,
+  holdSidebarHover,
+  isCompactViewport,
+  MOBILE_BREAKPOINT,
+  SIDE_CARD_WIDTH,
+  sidePaneVisible,
+};
 
 export type SidebarHover = {
   shown(): boolean;

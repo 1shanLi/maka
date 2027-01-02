@@ -19,7 +19,7 @@
 
 import { cleanup, effect, Scroll, signal, Text, token, View, windowSize } from 'nsh';
 import { MenuButton } from 'nsh/base';
-import { pinnedPromptTemplates } from '../../../../workbench/app/promptTemplatesCore';
+import { pinnedPromptTemplates } from '../../../../../../plugins/shared/ui/promptTemplatesCore';
 import { tr } from '../../locale';
 import { onPromptTemplatesChanged } from '../../state/settings/promptTemplates';
 import { type PromptTemplate, templateLabel, templatePreview } from '../../state/promptTemplates';

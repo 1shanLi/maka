@@ -49,7 +49,7 @@ import {
   token,
   windowSize,
 } from 'nsh';
-import type { LogicalProjectGroup } from '../../../../workbench/app/scopedRoots';
+import type { LogicalProjectGroup } from '../../../../../../plugins/shared/ui/scopedRoots';
 import { ThinkingMark, ShimmerText } from '../../ui/ThinkingMark';
 import { SheetDialog, TabStrip, TabStripItem } from '@maka-agent/ui';
 import {

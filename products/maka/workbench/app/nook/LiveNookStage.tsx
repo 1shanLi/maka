@@ -52,9 +52,13 @@ import {
   withAlpha,
 } from '@maka-agent/ui';
 import { Icon, type IconName } from '../Icon';
-import { tr } from '../locale';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import { HandBar } from './HandBar';
-import type { HandBarActionId, NookAttention, NookKind } from './handBarState';
+import type {
+  HandBarActionId,
+  NookAttention,
+  NookKind,
+} from '../../../../../plugins/shared/handBarState';
 import {
   NOOK_DRAWER_MAX_HEIGHT,
   NOOK_HEADER_HEIGHT,
@@ -73,8 +77,11 @@ import {
   tuckTabPosition,
   type NookCorner,
   type NookSize,
-} from './liveNookGeometry';
-import type { LiveNookRegistry, LiveNookSlotEntry } from './liveNookRegistry';
+} from '../../../../../plugins/shared/liveNookGeometry';
+import type {
+  LiveNookRegistry,
+  LiveNookSlotEntry,
+} from '../../../../../plugins/shared/ui/liveNookRegistry';
 
 const SHELL_OUTER_RADIUS = 16;
 const VIEWPORT_INSET = 8;

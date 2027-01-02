@@ -24,11 +24,11 @@ import type {
   HistoryTool,
 } from '../../../../../packages/plugin-sdk/src/index.js';
 import type { UiRuntime } from '../../../../../packages/plugin-sdk/src/workbench';
-import type { Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { viewRuntimeContext } from '../../app/plugins/viewContext';
-import { ToolCard } from '../../app/ToolCard';
+import { viewRuntimeContext } from '../../../../../plugins/agent/conversations/ui/plugins/viewContext';
+import { ToolCard } from '../../../../../plugins/agent/conversations/ui/ToolCard';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 const sessionId = 'session-role-scheduled-cards';

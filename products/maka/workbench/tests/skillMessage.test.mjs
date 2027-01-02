@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { userMessagePresentation } from '../app/skillMessageCore.ts';
+import { userMessagePresentation } from '../../../../plugins/shared/ui/skillMessageCore.ts';
 
 function makeUserRow(text) {
   return {

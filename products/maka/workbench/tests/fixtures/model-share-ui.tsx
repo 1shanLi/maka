@@ -18,11 +18,11 @@
  */
 
 import { cleanup, keymap, mount, View } from 'nsh';
-import { ConnectionSettings } from '../../app/ConnectionSettings';
-import type { Host } from '../../app/host';
-import { createModelShareSettings } from '../../app/modelShareState';
-import { createModelSettings } from '../../app/settings';
-import { createSettingsOperations } from '../../app/settingsOperations';
+import { ConnectionSettings } from '../../../../../plugins/settings/settings/ui/ConnectionSettings';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { createModelShareSettings } from '../../../../../plugins/settings/settings/ui/modelShareState';
+import { createModelSettings } from '../../../../../plugins/shared/ui/settings';
+import { createSettingsOperations } from '../../../../../plugins/shared/ui/settingsOperations';
 
 const provider = {
   identity: { plugin: 'maka.openai', name: 'openai' },

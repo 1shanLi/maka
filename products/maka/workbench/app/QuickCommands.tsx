@@ -31,8 +31,8 @@ import {
 } from 'nsh';
 import type { UiContributionRef } from '../../../../packages/plugin-sdk/src/workbench.js';
 import type { QuickEntry } from '../../../../packages/plugin-sdk/src/workbench-views.js';
-import { tr } from './locale';
-import { realtime } from './bakaRealtime';
+import { tr } from '../../../../plugins/shared/ui/locale';
+import { realtime } from '../../../../plugins/shared/ui/bakaRealtime';
 import {
   choose,
   claimShortcutRecording,
@@ -45,13 +45,18 @@ import {
   type CommandChoice,
   type CommandChoices,
   type RealtimeShortcutField,
-} from './quick-commands';
-import { SettingsButton, SettingsInlineInput, SettingsRow, SettingsSection } from './SettingsPage';
-import { SettingsAnchor } from './SettingsAnchor';
+} from '../../../../plugins/shared/quick-commands';
+import {
+  SettingsButton,
+  SettingsInlineInput,
+  SettingsRow,
+  SettingsSection,
+} from '../../../../plugins/shared/ui/SettingsKit';
+import { SettingsAnchor } from '../../../../plugins/shared/ui/SettingsAnchor';
 import {
   notifyQuickToolsLocalChange,
   subscribeQuickToolsExternalApply,
-} from './quickToolsSettingsBus';
+} from '../../../../plugins/shared/quickToolsSettingsBus';
 import { createSettingsList } from './settingsList';
 import type { InputRef } from 'nsh';
 import {

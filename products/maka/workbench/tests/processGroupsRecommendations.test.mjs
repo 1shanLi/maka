@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectProcessGroups } from '../app/processGroups.ts';
+import { projectProcessGroups } from '../../../../plugins/agent/conversations/ui/processGroups.ts';
 
 function row(overrides) {
   return {

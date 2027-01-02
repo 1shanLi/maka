@@ -37,7 +37,7 @@ import {
   type SpecElementRenderContext as Context,
   useBoundField,
   useSpecRuntime,
-} from '../../../workbench/app/spec/runtime';
+} from '../../../../../plugins/shared/ui/spec/runtime';
 import { tr } from '../locale';
 import { spacing, type } from '../theme/tokens';
 import { Button, GroupDivider, Icon, ScopePills } from '../ui';

@@ -23,7 +23,7 @@ import {
   buildDockMenuItems,
   buildRestartMenuItem,
   canRestartFromParams,
-} from '../app/desktopMenuCore.ts';
+} from '../../../../plugins/shared/desktopMenuCore.ts';
 
 test('canRestartFromParams only accepts explicit boolean true', () => {
   assert.equal(canRestartFromParams({ canRestart: true }), true);

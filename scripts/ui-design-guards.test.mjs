@@ -20,17 +20,14 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
-  FLAT_TEXT_ALPHA_RATCHET,
-  NSH_BASE_CONTROL_RATCHET,
-  RAW_CUBIC_BEZIER_RATCHET,
-  SMALL_FONT_SIZE_RATCHET,
   countFlatTextAlphaCalls,
   countRawCubicBezier,
   countSmallFontSizes,
   findBareNshBaseControls,
+  hasSharedToFeaturePluginImport,
   hasWorkbenchAppImport,
   runDesignGuards,
 } from './ui-design-guards.mjs';
@@ -77,6 +74,45 @@ test('hasWorkbenchAppImport catches static, re-export, and dynamic imports while
   );
 });
 
+test('hasSharedToFeaturePluginImport catches plugins/shared/** importing any feature plugin while allowing sibling shared imports and type-only imports', () => {
+  const rel = 'plugins/shared/ui/Card.tsx';
+  assert.equal(
+    hasSharedToFeaturePluginImport(
+      "import { foo } from '../../agent/conversations/ui/Conversation'; export const x = foo;",
+      rel,
+    ),
+    true,
+  );
+  assert.equal(
+    hasSharedToFeaturePluginImport(
+      "export { foo } from '../../settings/settings/ui/ThemeEditor';",
+      rel,
+    ),
+    true,
+  );
+  assert.equal(
+    hasSharedToFeaturePluginImport(
+      "export async function load() { return import('../../workspace/workspace-files/ui/ChangesStudio'); }",
+      rel,
+    ),
+    true,
+  );
+  assert.equal(
+    hasSharedToFeaturePluginImport(
+      "import { helper } from '../pathUtils'; export const x = helper;",
+      rel,
+    ),
+    false,
+  );
+  assert.equal(
+    hasSharedToFeaturePluginImport(
+      "import type { Conv } from '../../agent/conversations/ui/Conversation'; export type C = Conv;",
+      rel,
+    ),
+    false,
+  );
+});
+
 test('findBareNshBaseControls detects all 7 guarded controls and ignores type-only imports or unrelated symbols', () => {
   assert.deepEqual(
     findBareNshBaseControls(
@@ -94,19 +130,16 @@ test('findBareNshBaseControls detects all 7 guarded controls and ignores type-on
     findBareNshBaseControls("import { Input, TextView } from 'nsh/base'; export const x = Input;"),
     [],
   );
-  // String literals containing import statements must never false-positive.
   assert.deepEqual(
     findBareNshBaseControls('export const doc = "import { Dialog } from \'nsh/base\';";'),
     [],
   );
-  // Namespace imports accessing guarded members must never false-negative.
   assert.deepEqual(
     findBareNshBaseControls(
       "import * as Base from 'nsh/base'; const { Menu } = Base; export const x = [Base.Dialog, Base['Popover'], Menu, Base.Input];",
     ),
     ['Dialog', 'Menu', 'Popover'],
   );
-  // Value re-exports from nsh/base must be caught while type-only re-exports are ignored.
   assert.deepEqual(
     findBareNshBaseControls(
       "export { Dialog as ModalDialog, type Popover } from 'nsh/base'; export type { Menu } from 'nsh/base';",
@@ -128,9 +161,7 @@ test('countSmallFontSizes flags numeric fontSize < 12 and ignores >= 12, comment
     countSmallFontSizes(['// fontSize: 9', 'export const note = "fontSize: 10";'].join('\n')),
     0,
   );
-  // Computed binary expressions must not be misclassified as literal < 12.
   assert.equal(countSmallFontSizes('export const s = { fontSize: 2 * FONT_SIZES.small };'), 0);
-  // JSX fontSize={<12} attributes must be caught while >= 12 and expressions are ignored.
   assert.equal(
     countSmallFontSizes(
       'export const C = () => <><Text fontSize={9} /><Text fontSize={12} /><Text fontSize={2 * base} /></>;',
@@ -153,7 +184,6 @@ test('countFlatTextAlphaCalls catches withAlpha(*.text, 0.0x) including ternarie
     0,
   );
   assert.equal(countFlatTextAlphaCalls('export const s = "withAlpha(c.text, 0.05)";'), 0);
-  // Arithmetic expressions like 1 - 0.05 (= 0.95) must not be misclassified as 0.0x alpha.
   assert.equal(countFlatTextAlphaCalls('export const a = withAlpha(c.text, 1 - 0.05);'), 0);
 });
 
@@ -172,12 +202,14 @@ test('countRawCubicBezier catches curves in strings and ignores comments', () =>
   );
 });
 
-test('runDesignGuards hard-blocks regressions in packages/maka-ui, plugins, web-nsh, and mobile-core', () => {
+test('runDesignGuards enforces zero-tolerance hard blocks across all 6 rules and 5 scanned roots', () => {
   const dir = mkdtempSync(join(tmpdir(), 'maka-ui-design-guards-'));
   try {
     mkdirSync(join(dir, 'packages/maka-ui/src/tokens'), { recursive: true });
     mkdirSync(join(dir, 'packages/maka-ui/src/components'), { recursive: true });
+    mkdirSync(join(dir, 'plugins/shared/ui'), { recursive: true });
     mkdirSync(join(dir, 'plugins/demo/ui'), { recursive: true });
+    mkdirSync(join(dir, 'products/maka/workbench/app'), { recursive: true });
     mkdirSync(join(dir, 'products/maka/web-nsh'), { recursive: true });
     mkdirSync(join(dir, 'products/maka/mobile-core/app'), { recursive: true });
 
@@ -191,13 +223,17 @@ test('runDesignGuards hard-blocks regressions in packages/maka-ui, plugins, web-
       "import { Tooltip } from 'nsh/base'; export const T = Tooltip;\n",
     );
 
-    // Violations across each hard-blocked rule
+    // Violations across each hard-blocked rule and root
     writeFileSync(
       join(dir, 'packages/maka-ui/src/components/BadComponent.tsx'),
       [
         "import { Popover } from 'nsh/base';",
         "export const bad = { Popover, fontSize: 10, ease: 'cubic-bezier(0.2, 0, 0, 1)' };",
       ].join('\n'),
+    );
+    writeFileSync(
+      join(dir, 'plugins/shared/ui/BadShared.tsx'),
+      "import { x } from '../../demo/ui/BadPlugin'; export const bad = x;\n",
     );
     writeFileSync(
       join(dir, 'plugins/demo/ui/BadPlugin.tsx'),
@@ -208,6 +244,10 @@ test('runDesignGuards hard-blocks regressions in packages/maka-ui, plugins, web-
       ].join('\n'),
     );
     writeFileSync(
+      join(dir, 'products/maka/workbench/app/BadWorkbench.tsx'),
+      "import { Popover } from 'nsh/base';\nexport const x = [Popover, { fontSize: 10 }, withAlpha(theme.colors.text, 0.05), 'cubic-bezier(0.22, 1, 0.36, 1)'];\n",
+    );
+    writeFileSync(
       join(dir, 'products/maka/web-nsh/BadWeb.tsx'),
       "import { Dialog } from 'nsh/base'; export const D = Dialog;\n",
     );
@@ -215,7 +255,8 @@ test('runDesignGuards hard-blocks regressions in packages/maka-ui, plugins, web-
       join(dir, 'products/maka/mobile-core/app/BadMobile.tsx'),
       [
         "import { Dialog } from 'nsh/base';",
-        "export const bad = { Dialog, fontSize: 11, ease: 'cubic-bezier(0.22, 1, 0.36, 1)' };",
+        "import { x } from '../../workbench/app/foo';",
+        "export const bad = { Dialog, x, fontSize: 11, ease: 'cubic-bezier(0.22, 1, 0.36, 1)' };",
       ].join('\n'),
     );
     // Test directories and *.test.* files must be skipped by walk().
@@ -229,121 +270,43 @@ test('runDesignGuards hard-blocks regressions in packages/maka-ui, plugins, web-
       "import { Menu } from 'nsh/base'; export const s = { fontSize: 8 };\n",
     );
 
-    const { violations } = runDesignGuards(dir, { checkStale: false });
-    assert.deepEqual(violations.workbenchAppImports, ['plugins/demo/ui/BadPlugin.tsx']);
+    const { violations } = runDesignGuards(dir);
+    assert.deepEqual(violations.workbenchAppImports.sort(), [
+      'plugins/demo/ui/BadPlugin.tsx',
+      'products/maka/mobile-core/app/BadMobile.tsx',
+    ]);
+    assert.deepEqual(violations.sharedToFeaturePluginImports, ['plugins/shared/ui/BadShared.tsx']);
     assert.deepEqual(violations.nshBaseControls.sort(), [
       'packages/maka-ui/src/components/BadComponent.tsx: Popover',
       'plugins/demo/ui/BadPlugin.tsx: Select',
       'products/maka/mobile-core/app/BadMobile.tsx: Dialog',
       'products/maka/web-nsh/BadWeb.tsx: Dialog',
+      'products/maka/workbench/app/BadWorkbench.tsx: Popover',
     ]);
     assert.deepEqual(violations.smallFontSizes.sort(), [
-      'packages/maka-ui/src/components/BadComponent.tsx (1 > baseline 0)',
-      'products/maka/mobile-core/app/BadMobile.tsx (1 > baseline 0)',
+      'packages/maka-ui/src/components/BadComponent.tsx (1)',
+      'products/maka/mobile-core/app/BadMobile.tsx (1)',
+      'products/maka/workbench/app/BadWorkbench.tsx (1)',
     ]);
-    assert.deepEqual(violations.flatTextAlpha, ['plugins/demo/ui/BadPlugin.tsx (1 > baseline 0)']);
+    assert.deepEqual(violations.flatTextAlpha.sort(), [
+      'plugins/demo/ui/BadPlugin.tsx (1)',
+      'products/maka/workbench/app/BadWorkbench.tsx (1)',
+    ]);
     assert.deepEqual(violations.rawCubicBezier.sort(), [
-      'packages/maka-ui/src/components/BadComponent.tsx (1 > baseline 0)',
-      'products/maka/mobile-core/app/BadMobile.tsx (1 > baseline 0)',
+      'packages/maka-ui/src/components/BadComponent.tsx (1)',
+      'products/maka/mobile-core/app/BadMobile.tsx (1)',
+      'products/maka/workbench/app/BadWorkbench.tsx (1)',
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('products/maka/workbench/* has zero remaining ratchet debt and hard-blocks regressions', () => {
-  for (const [name, ratchet] of [
-    ['NSH_BASE_CONTROL_RATCHET', NSH_BASE_CONTROL_RATCHET],
-    ['SMALL_FONT_SIZE_RATCHET', SMALL_FONT_SIZE_RATCHET],
-    ['FLAT_TEXT_ALPHA_RATCHET', FLAT_TEXT_ALPHA_RATCHET],
-    ['RAW_CUBIC_BEZIER_RATCHET', RAW_CUBIC_BEZIER_RATCHET],
-  ]) {
-    const wbEntries = Object.keys(ratchet).filter((p) => p.startsWith('products/maka/workbench/'));
-    assert.deepEqual(wbEntries, [], `${name} must have zero workbench/* entries`);
-  }
-
-  const dir = mkdtempSync(join(tmpdir(), 'maka-ui-design-wb-zero-'));
-  try {
-    mkdirSync(join(dir, 'products/maka/workbench/app'), { recursive: true });
-    writeFileSync(
-      join(dir, 'products/maka/workbench/app/Regression.tsx'),
-      "import { Popover } from 'nsh/base';\nexport const x = [Popover, { fontSize: 10 }, withAlpha(theme.colors.text, 0.05), 'cubic-bezier(0.22, 1, 0.36, 1)'];\n",
-    );
-    const { violations } = runDesignGuards(dir, { checkStale: false });
-    assert.deepEqual(violations.nshBaseControls, [
-      'products/maka/workbench/app/Regression.tsx: Popover',
-    ]);
-    assert.deepEqual(violations.smallFontSizes, [
-      'products/maka/workbench/app/Regression.tsx (1 > baseline 0)',
-    ]);
-    assert.deepEqual(violations.flatTextAlpha, [
-      'products/maka/workbench/app/Regression.tsx (1 > baseline 0)',
-    ]);
-    assert.deepEqual(violations.rawCubicBezier, [
-      'products/maka/workbench/app/Regression.tsx (1 > baseline 0)',
-    ]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('runDesignGuards rejects ratchet baseline increases and flags stale entries when files shrink', () => {
-  const smallEntry = Object.entries(SMALL_FONT_SIZE_RATCHET)[0];
-  const nshEntry = Object.entries(NSH_BASE_CONTROL_RATCHET).find(([, syms]) => syms.length >= 2);
-  if (!smallEntry && !nshEntry) return;
-
-  const dir = mkdtempSync(join(tmpdir(), 'maka-ui-design-ratchet-'));
-  try {
-    if (smallEntry) {
-      const [rel, baseCount] = smallEntry;
-      mkdirSync(dirname(join(dir, rel)), { recursive: true });
-      const items = Array.from({ length: baseCount + 1 }, (_, i) => `k${i}: { fontSize: 10 }`).join(
-        ', ',
-      );
-      writeFileSync(join(dir, rel), `export const a = { ${items} };\n`);
-    }
-    if (nshEntry) {
-      const [rel, syms] = nshEntry;
-      mkdirSync(dirname(join(dir, rel)), { recursive: true });
-      const extraSym = ['Dialog', 'Switch', 'Select', 'Tabs', 'Tooltip', 'Popover', 'Menu'].find(
-        (s) => !syms.includes(s),
-      );
-      writeFileSync(
-        join(dir, rel),
-        `import { ${syms[0]}, ${extraSym} } from 'nsh/base'; export const x = [${syms[0]}, ${extraSym}];\n`,
-      );
-    }
-    const { violations, stale } = runDesignGuards(dir, { checkStale: true });
-    if (smallEntry) {
-      const [rel, baseCount] = smallEntry;
-      assert.ok(
-        violations.smallFontSizes.includes(`${rel} (${baseCount + 1} > baseline ${baseCount})`),
-      );
-    }
-    if (nshEntry) {
-      const [rel, syms] = nshEntry;
-      const extraSym = ['Dialog', 'Switch', 'Select', 'Tabs', 'Tooltip', 'Popover', 'Menu'].find(
-        (s) => !syms.includes(s),
-      );
-      assert.ok(violations.nshBaseControls.includes(`${rel}: ${extraSym}`));
-      assert.ok(stale.nshBaseControls.includes(`${rel}: ${syms.slice(1).join(', ')}`));
-    }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('live repository passes all design guard rules with zero violations and zero stale ratchet entries', () => {
-  const { violations, stale } = runDesignGuards();
+test('repository passes all 6 UI design guards with zero violations and no legacy ratchets', () => {
+  const { violations } = runDesignGuards();
   assert.deepEqual(violations, {
     workbenchAppImports: [],
-    nshBaseControls: [],
-    smallFontSizes: [],
-    flatTextAlpha: [],
-    rawCubicBezier: [],
-  });
-  assert.deepEqual(stale, {
-    workbenchAppImports: [],
+    sharedToFeaturePluginImports: [],
     nshBaseControls: [],
     smallFontSizes: [],
     flatTextAlpha: [],

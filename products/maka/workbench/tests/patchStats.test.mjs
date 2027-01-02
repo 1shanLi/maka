@@ -18,7 +18,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countPatchLines } from '../app/patchStats.ts';
+import { countPatchLines } from '../../../../plugins/workspace/workspace-files/ui/patchStats.ts';
 
 const loop = [
   'diff --git "a/loop.c" "b/loop.c"',

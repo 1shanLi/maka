@@ -22,7 +22,7 @@ import test from 'node:test';
 import {
   encodeNotificationTarget,
   parseNotificationTarget,
-} from '../app/notificationActivation.ts';
+} from '../../../../plugins/agent/conversations/ui/notificationActivation.ts';
 
 test('notification targets preserve host identity and special characters', () => {
   const sessionId = 'child/"你好"\\🚀';

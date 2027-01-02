@@ -41,25 +41,28 @@ import {
   supportsCascade,
   type Backend,
   type CallMode,
-} from './bakaRealtime';
-import { dictationPreferences } from './dictationPreferences';
-import { formatModelBytes } from './builtinLocalModelsCore';
-import { getSharedVoiceAssetsController } from './DictationSettings';
+} from '../../../../plugins/shared/ui/bakaRealtime';
+import { dictationPreferences } from '../../../../plugins/shared/ui/dictationPreferences';
+import { formatModelBytes } from '../../../../plugins/shared/ui/builtinLocalModelsCore';
+import { getSharedVoiceAssetsController } from '../../../../plugins/application/dictation/ui/DictationSettings';
 import {
   hasQwen3AsrAssets,
   QWEN3_ASR_BUNDLE_IDS,
   QWEN3_ASR_LOCAL_VOICE_MODEL_ID,
   summarizeVoiceAssetGroup,
   type SummarizedAssetGroup,
-} from './dictationSettingsCore';
-import { createHost, uiHost } from './host';
+} from '../../../../plugins/shared/ui/dictationSettingsCore';
+import { createHost, uiHost } from '../../../../plugins/shared/ui/host';
 import { Icon } from './Icon';
-import { createSessionPermissions, type SessionPermissions } from './sessionPermissions';
-import { readSettingsModels, settingsModelKey } from './settingsModels';
-import { createSettingsOperations } from './settingsOperations';
-import { settingsValue } from './settingsReply';
-import { errorText, renderText, UiError } from './text';
-import { tr } from './locale';
+import {
+  createSessionPermissions,
+  type SessionPermissions,
+} from '../../../../plugins/agent/conversations/ui/sessionPermissions';
+import { readSettingsModels, settingsModelKey } from '../../../../plugins/shared/ui/settingsModels';
+import { createSettingsOperations } from '../../../../plugins/shared/ui/settingsOperations';
+import { settingsValue } from '../../../../plugins/shared/settingsReply';
+import { errorText, renderText, UiError } from '../../../../plugins/shared/ui/text';
+import { tr } from '../../../../plugins/shared/ui/locale';
 import { LauncherShortcutRow, realtimeFieldTitle, ShortcutRecorder } from './QuickCommands';
 import {
   canonicalTypingShortcut,
@@ -67,9 +70,9 @@ import {
   sameShortcut,
   typingShortcut,
   type RealtimeShortcutField,
-} from './quick-commands';
+} from '../../../../plugins/shared/quick-commands';
 import type { QuickTools } from './QuickTools';
-import { SettingsAnchor } from './SettingsAnchor';
+import { SettingsAnchor } from '../../../../plugins/shared/ui/SettingsAnchor';
 import {
   SettingsBody,
   SettingsButton,
@@ -80,7 +83,7 @@ import {
   SettingsSegmented,
   SettingsSelect,
   SettingsSwitch,
-} from './SettingsPage';
+} from '../../../../plugins/shared/ui/SettingsKit';
 import { capsuleRadius, resolveSurfaceStatusForeground, useResolvedTheme } from '@maka-agent/ui';
 
 const prefs = live.preferences;

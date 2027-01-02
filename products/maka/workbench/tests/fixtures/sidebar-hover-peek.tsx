@@ -24,10 +24,13 @@ import {
   headerShowsSidebarToggle,
   inlineTitleBar,
   topChromeBar,
-} from '../../app/chrome';
+} from '../../../../../plugins/shared/ui/chrome';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { Button } from '@maka-agent/ui';
-import { SidebarTitleRow, SidebarToggle } from '../../app/WorkbenchHeader';
+import {
+  SidebarTitleRow,
+  SidebarToggle,
+} from '../../../../../plugins/agent/conversations/ui/WorkbenchHeader';
 import {
   createSidebarHover,
   DEFAULT_SIDEBAR_WIDTH,

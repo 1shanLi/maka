@@ -32,16 +32,12 @@ import {
   type WorkspaceViewInput,
 } from '../../../../packages/plugin-sdk/src/workspace-view.js';
 import { createHost, HostProvider } from '../../../shared/ui/host';
-import { ImageViewer } from '../../../../products/maka/workbench/app/ImageViewer';
+import { ImageViewer } from '../../../shared/ui/ImageViewer';
 import { SearchCapture } from './SearchCapture';
-import {
-  bindStageShortcuts,
-  ResourcePane,
-  StageOverlays,
-} from '../../../../products/maka/workbench/app/stage/ResourcePane';
-import { canShowWorkspaceChangesCommand } from '../../../../products/maka/workbench/app/stage/launchpadCore';
+import { bindStageShortcuts, ResourcePane, StageOverlays } from './stage/ResourcePane';
+import { canShowWorkspaceChangesCommand } from './stage/launchpadCore';
 import { sidebarPreferences } from '../../../shared/ui/sidebarPreferences';
-import { createResources } from '../../../../products/maka/workbench/app/stage/resources';
+import { createResources } from './stage/resources';
 
 export function activate(context: UiContext<UiHost, JSX.Element>): UiActivation<JSX.Element> {
   const host = createHost(context.application);

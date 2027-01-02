@@ -24,11 +24,11 @@ import type {
   AgentRoomMessage,
   AgentSession,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Host } from '../../app/host';
-import { HostProvider } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RoomTimeline } from '../../app/RoomWorkspace';
-import { CHAT_PACKAGE } from '../../app/roomSpacesCore';
+import { RoomTimeline } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
+import { CHAT_PACKAGE } from '../../../../../plugins/shared/ui/roomSpacesCore';
 
 const ROOM_ID = 'room_find_recycle';
 const AGENT_ID = 'agent_recycle_helper';

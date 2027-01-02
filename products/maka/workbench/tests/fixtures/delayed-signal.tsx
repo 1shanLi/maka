@@ -18,7 +18,7 @@
  */
 
 import { mount, signal, Text, View } from 'nsh';
-import { delayed } from '../../app/delayed';
+import { delayed } from '../../../../../plugins/shared/ui/delayed';
 import { Button } from '@maka-agent/ui';
 
 function Fixture() {

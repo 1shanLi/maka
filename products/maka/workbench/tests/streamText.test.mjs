@@ -27,14 +27,14 @@ import {
   mixHexOpaque,
   setAgentLoaderState,
   stepAgentLoader,
-} from '../app/agentLoader.ts';
+} from '../../../../plugins/shared/ui/agentLoader.ts';
 import {
   easeOutCubicBezier,
   hexWithAlpha,
   nextStreamLetterEnd,
   stepStreamPacer,
   STREAM_TOKENS,
-} from '../app/streamPacing.ts';
+} from '../../../../plugins/shared/streamPacing.ts';
 
 test('Letter units preserve surrogate pairs and combining marks', () => {
   const text = 'A🔍e\u0301你';

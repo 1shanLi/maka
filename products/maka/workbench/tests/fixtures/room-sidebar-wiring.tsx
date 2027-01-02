@@ -23,13 +23,17 @@ import type {
   RoomWorkspaceInput,
 } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { activate } from '../../../../../plugins/agent/conversations/ui/index';
-import { createBrowsing, type BrowserProject, type BrowserSession } from '../../app/browsing';
-import type { WorkspaceBrowserFleet } from '../../app/ComputerFilterPopover';
-import { type Host, HostProvider } from '../../app/host';
+import {
+  createBrowsing,
+  type BrowserProject,
+  type BrowserSession,
+} from '../../../../../plugins/shared/ui/browsing';
+import type { WorkspaceBrowserFleet } from '../../../../../plugins/agent/conversations/ui/ComputerFilterPopover';
+import { type Host, HostProvider } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createRootCatalog } from '../../app/rootCatalog';
-import type { RootInfo, ScopedSessionRef } from '../../app/scopedRoots';
-import { WorkspaceBrowser } from '../../app/WorkspaceBrowser';
+import type { RootInfo, ScopedSessionRef } from '../../../../../plugins/shared/ui/scopedRoots';
+import { WorkspaceBrowser } from '../../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
 
 const workspacePath = '/work/maka';
 const project: BrowserProject = {

@@ -20,7 +20,10 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { defaultConnectionMethod, prepareComputerConnection } from '../app/computerConnection.ts';
+import {
+  defaultConnectionMethod,
+  prepareComputerConnection,
+} from '../../../../plugins/shared/computerConnection.ts';
 
 test('new connections default to SSH only where supported', () => {
   assert.equal(defaultConnectionMethod(true), 'ssh');
@@ -128,7 +131,7 @@ test('watchRoots and notifyNetworkChange preserve the ApplicationHost receiver',
       },
     });
     try {
-      const mod = await import('../app/rootClient.ts?receiver=strict');
+      const mod = await import('../../../../plugins/shared/ui/rootClient.ts?receiver=strict');
       let fired = 0;
       mod.watchRoots(() => {
         fired += 1;
@@ -163,7 +166,7 @@ test('watchRoots and notifyNetworkChange preserve the ApplicationHost receiver',
       },
     });
     try {
-      const legacyMod = await import('../app/rootClient.ts?receiver=legacy');
+      const legacyMod = await import('../../../../plugins/shared/ui/rootClient.ts?receiver=legacy');
       assert.doesNotThrow(() => legacyMod.watchRoots(() => {}));
       await legacyMod.notifyNetworkChange();
     } finally {

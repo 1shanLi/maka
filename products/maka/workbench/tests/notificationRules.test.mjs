@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { notificationNoticeFor, shouldCompleteWorkingExit } from '../app/notificationRules.ts';
+import {
+  notificationNoticeFor,
+  shouldCompleteWorkingExit,
+} from '../../../../plugins/agent/conversations/ui/notificationRules.ts';
 
 const row = (overrides = {}) => ({
   id: 'session',

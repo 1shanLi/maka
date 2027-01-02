@@ -25,22 +25,29 @@ import {
   LibrarySettings,
   type Library,
 } from '../../../../../plugins/application/quick-library/settings';
-import { CompactDialog } from '../../app/CompactDialog';
-import { createHost, HostProvider } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { CompactDialog } from '../../../../../plugins/agent/conversations/ui/CompactDialog';
+import { createHost, HostProvider } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { Toaster } from '../../app/Feedback';
-import { LoadingIndicator, LoadingReveal } from '../../app/Loading';
-import { RecallSearch } from '../../app/RecallSearch';
-import { RoomSchedulesDialog, useRoomSchedules } from '../../app/RoomSchedules';
-import { MessageCopy } from '../../app/MessageCopy';
-import { MessageRow } from '../../app/MessageRow';
-import { hasOpenModalSurface, ModalDialog, WindowDialog } from '../../app/ModalDialog';
-import { SessionCompactionPrompt } from '../../app/SessionCompactionPrompt';
-import { SessionSystemPrompt } from '../../app/SessionSystemPrompt';
-import { SettingsField } from '../../app/SettingsField';
-import { createToastStore } from '../../app/toastStore';
-import { ReturnToLatest } from '../../app/TurnNavigation';
+import { LoadingIndicator, LoadingReveal } from '../../../../../plugins/shared/ui/Loading';
+import { RecallSearch } from '../../../../../plugins/agent/conversations/ui/RecallSearch';
+import {
+  RoomSchedulesDialog,
+  useRoomSchedules,
+} from '../../../../../plugins/agent/conversations/ui/RoomSchedules';
+import { MessageCopy } from '../../../../../plugins/shared/ui/MessageCopy';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import {
+  hasOpenModalSurface,
+  ModalDialog,
+  WindowDialog,
+} from '../../../../../plugins/shared/ui/ModalDialog';
+import { SessionCompactionPrompt } from '../../../../../plugins/agent/conversations/ui/SessionCompactionPrompt';
+import { SessionSystemPrompt } from '../../../../../plugins/agent/conversations/ui/SessionSystemPrompt';
+import { SettingsField } from '../../../../../plugins/shared/ui/SettingsField';
+import { createToastStore } from '../../../../../plugins/shared/toastStore';
+import { ReturnToLatest } from '../../../../../plugins/agent/conversations/ui/TurnNavigation';
 import {
   Button,
   Dialog,
@@ -50,7 +57,7 @@ import {
   useDelayedLoading,
 } from '@maka-agent/ui';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
-import type { Row } from '../../app/history';
+import type { Row } from '../../../../../plugins/shared/ui/history';
 
 const LONG_PROMPT = 'First line of instructions\nSecond line of instructions\nFinal line';
 

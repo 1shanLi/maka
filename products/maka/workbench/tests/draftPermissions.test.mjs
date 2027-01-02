@@ -34,7 +34,10 @@ import {
   resolvePendingWorkspaceTransition,
   sameDraftWorkspace,
 } from '../../../../plugins/agent/conversations/ui/draftPermissions.ts';
-import { routeRootCreation, tryRouteRootCreation } from '../app/desktopMenuCore.ts';
+import {
+  routeRootCreation,
+  tryRouteRootCreation,
+} from '../../../../plugins/shared/desktopMenuCore.ts';
 
 const projA = { kind: 'project', projectId: 'p_a', path: '/work/proj-a' };
 const projB = { kind: 'project', projectId: 'p_b', path: '/work/proj-b' };

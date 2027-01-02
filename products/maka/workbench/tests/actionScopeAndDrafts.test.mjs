@@ -25,7 +25,7 @@ import {
   hasActiveAutomationSearch,
   shouldResetClearFinishedConfirmation,
   validateAndBuildRoomInput,
-} from '../app/automationsCore.ts';
+} from '../../../../plugins/shared/ui/automationsCore.ts';
 
 test('Automations bulk clear-finished is disabled during active search and resets open confirmation', () => {
   assert.equal(hasActiveAutomationSearch(''), false);

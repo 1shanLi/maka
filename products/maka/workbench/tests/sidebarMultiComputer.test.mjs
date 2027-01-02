@@ -36,7 +36,7 @@ import {
   resolveNewConversationRoute,
   resolveSidebarSearch,
   recallDestination,
-} from '../app/sidebarMultiComputer.ts';
+} from '../../../../plugins/agent/conversations/ui/sidebarMultiComputer.ts';
 import {
   interleavePeerGroups,
   matchesBakaMentionQuery,
@@ -44,7 +44,7 @@ import {
   sessionInvocation,
   sessionMentionGroups,
   stripSessionReference,
-} from '../../../../plugins/agent/composer/ui/composerCompletionSyntax.ts';
+} from '../../../../plugins/shared/composerCompletionSyntax.ts';
 
 test('remote rows keep opaque root and session ids distinct', () => {
   assert.notEqual(

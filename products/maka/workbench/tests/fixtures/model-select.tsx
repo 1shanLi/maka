@@ -18,9 +18,9 @@
  */
 
 import { cleanup, host as events, keymap, mount, signal, Text, View } from 'nsh';
-import { currentLocale } from '../../app/locale';
-import { HostProvider, type Host } from '../../app/host';
-import { ModelSelect } from '../../app/ModelSelect';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { ModelSelect } from '../../../../../plugins/agent/conversations/ui/ModelSelect';
 
 import {
   backendName,
@@ -28,8 +28,8 @@ import {
   type ModelBackend,
   type ModelChoice,
   type ModelDetails,
-} from '../../app/modelSelection';
-import { message } from '../../app/text';
+} from '../../../../../plugins/shared/ui/modelSelection';
+import { message } from '../../../../../plugins/shared/ui/text';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 const CHOICES: ModelChoice[] = [

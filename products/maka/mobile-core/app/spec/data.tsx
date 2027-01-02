@@ -22,8 +22,8 @@ import { Line, Plot } from 'nsh/base/plot';
 import type {
   SpecComponentRegistry,
   SpecElementRenderContext,
-} from '../../../workbench/app/spec/runtime';
-import { compareTableCells } from '../../../workbench/app/spec/sort';
+} from '../../../../../plugins/shared/ui/spec/runtime';
+import { compareTableCells } from '../../../../../plugins/shared/spec/sort';
 import { spacing, type } from '../theme/tokens';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';

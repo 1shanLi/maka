@@ -44,8 +44,8 @@ import {
   sessionInvocation,
   sessionMentionGroups,
   validSelection,
-} from './composerCompletionSyntax.ts';
-import type { CompletionToken, Selection } from './composerCompletionSyntax.ts';
+} from '../../../shared/composerCompletionSyntax.ts';
+import type { CompletionToken, Selection } from '../../../shared/composerCompletionSyntax.ts';
 import {
   AnimatedOverlay,
   Button,

@@ -24,7 +24,7 @@ import {
   desktopSidebarGroups,
   mergeGroupedSessions,
   projectUnreadSessions,
-} from '../app/conversationGroups.ts';
+} from '../../../../plugins/agent/conversations/ui/conversationGroups.ts';
 import {
   createSessionGroupCreationCache,
   executeAssignSessionToLogicalGroup,
@@ -34,7 +34,7 @@ import {
   pickPrimaryGroupForName,
   resolveCreateGroupTargetRoot,
   validateUniqueGroupName,
-} from '../app/sessionGroupCore.ts';
+} from '../../../../plugins/agent/conversations/ui/sessionGroupCore.ts';
 
 function makeSession(id, overrides = {}) {
   return {

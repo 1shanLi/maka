@@ -18,7 +18,7 @@
  */
 
 import type { AgentExecution } from '../../../../packages/plugin-sdk/src/generated/runtime.js';
-import type { ConversationStatus } from '../../../../products/maka/workbench/app/sessionStatus';
+import type { ConversationStatus } from './sessionStatus';
 
 type WaitingState = Extract<AgentExecution['state'], { kind: 'waiting' }>;
 

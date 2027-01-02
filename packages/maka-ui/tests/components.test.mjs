@@ -806,10 +806,10 @@ test('PR 7 Wave 3 R1 P1/P2: approval/form components solve status foregrounds ag
   }
 
   for (const rel of [
-    '../../../products/maka/workbench/app/CapabilityRequest.tsx',
-    '../../../products/maka/workbench/app/SessionApprovalRequest.tsx',
-    '../../../products/maka/workbench/app/FormRequest.tsx',
-    '../../../products/maka/workbench/app/SystemPermissionRequest.tsx',
+    '../../../plugins/agent/conversations/ui/CapabilityRequest.tsx',
+    '../../../plugins/agent/conversations/ui/SessionApprovalRequest.tsx',
+    '../../../plugins/agent/conversations/ui/FormRequest.tsx',
+    '../../../plugins/agent/conversations/ui/SystemPermissionRequest.tsx',
   ]) {
     const src = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
     assert.match(src, /surface\?: 'sheet' \| 'modal' \| 'panel'/, rel);
@@ -841,9 +841,9 @@ test('PR 7 R1 Blocking 1: Tooltip wraps string children & content identically an
   assert.match(tooltipSrc, /resolvedBody\(\)\.kind === 'text'/);
 
   for (const rel of [
-    '../../../products/maka/workbench/app/ModalDialog.tsx',
-    '../../../products/maka/workbench/app/SidebarUpdateButton.tsx',
-    '../../../products/maka/workbench/app/UsageLimits.tsx',
+    '../../../plugins/shared/ui/ModalDialog.tsx',
+    '../../../plugins/agent/conversations/ui/SidebarUpdateButton.tsx',
+    '../../../plugins/shared/ui/UsageLimits.tsx',
     '../../../plugins/application/stage-browser/ui/BrowserStageView.tsx',
   ]) {
     const src = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -855,14 +855,14 @@ test('PR 7 R1 Blocking 1: Tooltip wraps string children & content identically an
 test('PR 7 R1 Blocking 2 & P3: SidebarUpdateButton primary iconColor and BrowserStageView close-tab icon meet contrast across all 36 built-in themes and mixed dark sidebars', () => {
   const sidebarBtnSrc = readFileSync(
     fileURLToPath(
-      new URL('../../../products/maka/workbench/app/SidebarUpdateButton.tsx', import.meta.url),
+      new URL('../../../plugins/agent/conversations/ui/SidebarUpdateButton.tsx', import.meta.url),
     ),
     'utf8',
   );
   assert.match(sidebarBtnSrc, /resolveButtonRecipe\(theme\(\),\s*\{[\s\S]*?surface:\s*'canvas'/);
   assert.match(
     sidebarBtnSrc,
-    /<Icon name="download" size=\{15\} color=\{triggerIconColor\(\)\} \/>/,
+    /<UiIcon name="download" size=\{15\} color=\{triggerIconColor\(\)\} \/>/,
   );
   assert.match(sidebarBtnSrc, /<LoadingIndicator[\s\S]*?color=\{triggerIconColor\(\)\}/);
 

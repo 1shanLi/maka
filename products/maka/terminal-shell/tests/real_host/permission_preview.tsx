@@ -19,12 +19,12 @@
 
 import { mount, View, Text, signal } from 'nsh';
 import { Button } from 'nsh/base';
-import { ComputerPermissionSetup } from '../../../workbench/app/ComputerPermissionSetup';
+import { ComputerPermissionSetup } from '../../../../../plugins/agent/conversations/ui/ComputerPermissionSetup';
 import type {
   ComputerPermissionClient,
   SystemPermissionRequest,
-} from '../../../workbench/app/computerPermissionSetupState';
-import { currentLocale } from '../../../workbench/app/locale';
+} from '../../../../../plugins/agent/conversations/ui/computerPermissionSetupState';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../../workbench/app/localeCatalog';
 import { FONT_SIZES, proportionalLineHeight, useResolvedTheme } from '@maka-agent/ui';
 const bodyTextStyle = () => ({

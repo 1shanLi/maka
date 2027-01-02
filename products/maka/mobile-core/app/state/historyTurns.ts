@@ -22,9 +22,9 @@ import {
   groupBakaChatTurns,
   type QuietRunStats,
   type QuietTurnMetric,
-} from '../../../workbench/app/bakaQuietRuns.ts';
-import { bakaChatHidesRow } from '../../../workbench/app/bakaTranscriptCore.ts';
-import { isInternalControlOrigin } from '../../../workbench/app/history.ts';
+} from '../../../../../plugins/shared/bakaQuietRuns.ts';
+import { bakaChatHidesRow } from '../../../../../plugins/shared/ui/bakaTranscriptCore.ts';
+import { isInternalControlOrigin } from '../../../../../plugins/shared/ui/history.ts';
 import type { AgentHistoryChunk, AgentRoomMessage, HistoryRowAddress } from '../bridge';
 import type { BakaPublication } from '../screens/chats/bakaTranscript';
 import type { HistoryRow } from './chat';

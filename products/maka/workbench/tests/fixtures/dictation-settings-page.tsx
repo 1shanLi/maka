@@ -32,8 +32,8 @@ import type {
 } from '../../../../../packages/plugin-sdk/src/workbench-views';
 import { activate as activateQuickDictation } from '../../../../../plugins/application/dictation/ui';
 import { activate } from '../../../../../plugins/settings/settings/ui';
-import { dictationPreferences } from '../../app/dictationPreferences';
-import { currentLocale } from '../../app/locale';
+import { dictationPreferences } from '../../../../../plugins/shared/ui/dictationPreferences';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 function QuickToolsFixture() {

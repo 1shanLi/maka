@@ -86,14 +86,17 @@ import {
   formatQuietRunSummary,
   formatQuietTurnLabel,
   substantiveActivityParts,
-} from '../../../../workbench/app/bakaQuietRuns';
-import { formatDuration } from '../../../../workbench/app/duration';
-import { formatMessageTime } from '../../../../workbench/app/messageTimeCore';
+} from '../../../../../../plugins/shared/bakaQuietRuns';
+import { formatDuration } from '../../../../../../plugins/shared/duration';
+import { formatMessageTime } from '../../../../../../plugins/shared/messageTimeCore';
 import {
   thinkingLevel as backendThinking,
   withThinkingLevel,
-} from '../../../../workbench/app/modelSelectionCore';
-import { CHAT_STREAM_PRESET, THINKING_STREAM_PRESET } from '../../../../workbench/app/streamPacing';
+} from '../../../../../../plugins/shared/ui/modelSelectionCore';
+import {
+  CHAT_STREAM_PRESET,
+  THINKING_STREAM_PRESET,
+} from '../../../../../../plugins/shared/streamPacing';
 import { currentLocale, formatCount, isThinkingLevel, thinkingLevelLabel, tr } from '../../locale';
 import {
   appendDraftQuotes,
@@ -139,7 +142,7 @@ import {
   showToast,
 } from '../../state/hostPool';
 import { normalizeNoteUriTarget } from '../../state/notes';
-import { workbenchAvatar } from '../../../../workbench/app/bakaAvatarState';
+import { workbenchAvatar } from '../../../../../../plugins/shared/ui/bakaAvatarState';
 import {
   connectionAnnouncements,
   bakaReconnectPrimary,
@@ -218,7 +221,7 @@ import {
   roomMentionAt,
   formatGuestAgentName,
   resolveGuestAgentOwner,
-} from '../../../../workbench/app/roomMessage';
+} from '../../../../../../plugins/shared/ui/roomMessage';
 import type { AutomationScope } from '../AutomationsScreen';
 import { roomReply, type RoomReply } from '../../state/roomDraft';
 import type { RoomMember } from '../../state/sessions';
@@ -237,7 +240,7 @@ import {
   RoomTranscriptItem,
 } from './RoomMessage';
 import { TurnTocSheet } from './TurnTocSheet';
-import { summarizeComposerUsage } from '../../../../workbench/app/composerUsageSummary';
+import { summarizeComposerUsage } from '../../../../../../plugins/shared/composerUsageSummary';
 import {
   activityIncludesBodyRow,
   groupHistoryTurns,
@@ -260,8 +263,8 @@ import { navigationTriggers } from '../../../../../../plugins/agent/conversation
 import {
   validSelection,
   type Selection,
-} from '../../../../../../plugins/agent/composer/ui/composerCompletionSyntax';
-import { matchComposerCommand } from '../../../../workbench/app/composerCommands';
+} from '../../../../../../plugins/shared/composerCompletionSyntax';
+import { matchComposerCommand } from '../../../../../../plugins/shared/composerCommands';
 import { canUsePinnedPrompts, type TemplateSource } from '../../state/chatObservation';
 import { templateInsertion } from '../../state/promptTemplates';
 import { PromptTemplateSheet } from './PromptTemplateSheet';
@@ -287,7 +290,7 @@ import {
   type SentQuote,
 } from './quoteSelection';
 import { createSpecSessions } from '../../spec/SpecView';
-import { dedupePromptHistory } from '../../../../workbench/app/promptHistory';
+import { dedupePromptHistory } from '../../../../../../plugins/shared/promptHistory';
 import {
   DraftQuoteStrip,
   draftQuoteHeight,

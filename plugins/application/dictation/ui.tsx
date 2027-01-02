@@ -28,11 +28,8 @@ import {
   type QuickToolInput,
   type SettingsPageInput,
 } from '../../../packages/plugin-sdk/src/workbench-views.js';
-import { ConnectionSettings } from '../../../products/maka/workbench/app/ConnectionSettings';
-import {
-  createDictationDraft,
-  DictationSettings,
-} from '../../../products/maka/workbench/app/DictationSettings';
+import { ConnectionSettings } from '../../settings/settings/ui/ConnectionSettings';
+import { createDictationDraft, DictationSettings } from './ui/DictationSettings';
 import {
   dictationPreferences as preferences,
   supportsDictation,
@@ -41,7 +38,7 @@ import { createHost, uiHost } from '../../shared/ui/host';
 import { SettingsSkeleton } from '../../shared/ui/Loading';
 import { localizedKeywords, tr } from '../../shared/ui/locale';
 import { SettingsBody, SettingsProblem } from '../../shared/ui/SettingsKit';
-import { createModelSettings } from '../../../products/maka/workbench/app/settings';
+import { createModelSettings } from '../../shared/ui/settings';
 import { createSettingsOperations } from '../../shared/ui/settingsOperations';
 
 function Tool({ input }: UiEmbeddedViewProps<QuickToolInput, JSX.Element>) {

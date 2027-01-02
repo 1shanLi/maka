@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { watchUsageLimits } from '../app/usageLimitsReading.ts';
+import { watchUsageLimits } from '../../../../plugins/shared/usageLimitsReading.ts';
 
 function limit(usedPercent) {
   return {

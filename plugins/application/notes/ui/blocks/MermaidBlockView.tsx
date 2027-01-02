@@ -20,7 +20,7 @@
 import { effect, keymap, signal, Text, View } from 'nsh';
 import { Editor, type RichNodeViewProps } from 'nsh/base';
 import { tr } from '../../../../shared/ui/locale';
-import { MermaidView } from '../../../../../products/maka/workbench/app/MermaidView';
+import { MermaidView } from '../../../../shared/ui/MermaidView';
 import {
   Button,
   FONT_SIZES,

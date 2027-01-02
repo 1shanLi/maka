@@ -38,7 +38,7 @@ import {
   mapBakaChoiceErrorKey,
   setChoiceNote,
   toggleChoiceOption,
-} from '../../../workbench/app/bakaChoicesCore';
+} from '../../../../../plugins/shared/bakaChoicesCore';
 import { tr } from '../locale';
 import { choiceRequest, type Choice } from '../state/bakaChoices';
 import { settleBakaChoice } from '../state/sessions';

@@ -21,7 +21,7 @@
     "../../../products/maka/workbench/app/ComputerPermissionSetupEntry.tsx",
     "../../../products/maka/workbench/app/StartupProgressEntry.tsx",
     "../../../products/maka/workbench/app/App.tsx",
-    "../../../products/maka/workbench/app/CapabilityRequest.tsx",
+    "../../../plugins/agent/conversations/ui/CapabilityRequest.tsx",
     "../../../products/maka/workbench/tests/fixtures/csv-table-viewer.tsx",
     "../../../products/maka/workbench/tests/fixtures/docx-document-viewer.tsx",
     "../../../products/maka/workbench/tests/fixtures/spreadsheet-viewer.tsx",

@@ -34,8 +34,8 @@ import {
   drawAgentLoader,
   LOADER_TOKENS,
   type AgentLoaderState,
-} from '../../../workbench/app/agentLoader';
-import { STREAM_TOKENS, subscribeStreamFrame } from '../../../workbench/app/streamPacing';
+} from '../../../../../plugins/shared/ui/agentLoader';
+import { STREAM_TOKENS, subscribeStreamFrame } from '../../../../../plugins/shared/streamPacing';
 
 export type { AgentLoaderState };
 

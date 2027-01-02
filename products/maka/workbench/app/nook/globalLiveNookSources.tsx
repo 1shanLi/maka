@@ -19,16 +19,19 @@
 
 import { cleanup, effect, platform, signal, untracked } from 'nsh';
 import type { ResourceUpdate } from '../../../../../packages/plugin-sdk/src/generated/runtime.js';
-import type { Host } from '../host';
-import { createScopedCatalog } from '../scopedCatalog';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { createScopedCatalog } from '../../../../../plugins/agent/conversations/ui/scopedCatalog';
 import {
   completed,
   createAgentTerminalModel,
   terminalRunning,
   type TerminalModel,
-} from '../terminalState';
-import { connectTerminalModelsToNook, createHostHandoverResponder } from './liveNookBridges';
-import type { LiveNookRegistry } from './liveNookRegistry';
+} from '../../../../../plugins/workspace/workspace-files/ui/terminalState';
+import {
+  connectTerminalModelsToNook,
+  createHostHandoverResponder,
+} from '../../../../../plugins/workspace/workspace-files/ui/nook/liveNookBridges';
+import type { LiveNookRegistry } from '../../../../../plugins/shared/ui/liveNookRegistry';
 
 const INITIAL_RECONNECT_MS = 1000;
 const MAX_RECONNECT_MS = 15_000;

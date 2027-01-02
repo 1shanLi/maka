@@ -72,7 +72,7 @@ import { settingsRpc, settingsWork } from '../../state/settings/rpc';
 import {
   partitionRolesByScope,
   type RoleScopePartition,
-} from '../../../../workbench/app/roleSettingsCore';
+} from '../../../../../../plugins/shared/roleSettingsCore';
 import { hapticSelection } from '../../state/preferences';
 import { readSkills } from '../../state/settings/skills';
 import {

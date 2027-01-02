@@ -22,7 +22,7 @@ import test from 'node:test';
 import {
   formatTodoToggleAccessibilityLabel,
   formatTodoToggleTooltip,
-} from '../app/checklistBarCore.ts';
+} from '../../../../plugins/shared/checklistBarCore.ts';
 
 const EN = {
   expand: 'Expand task checklist',

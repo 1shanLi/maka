@@ -1,0 +1,148 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+export const WORKBENCH_ICON_NAMES = [
+  'book',
+  'back',
+  'sidebar',
+  'split',
+  'sidebarCollapse',
+  'sidebarExpand',
+  'plus',
+  'minus',
+  'send',
+  'stop',
+  'pause',
+  'play',
+  'close',
+  'down',
+  'up',
+  'right',
+  'search',
+  'filter',
+  'settings',
+  'folder',
+  'folderPlus',
+  'refresh',
+  'file',
+  'terminal',
+  'command',
+  'copy',
+  'archive',
+  'pin',
+  'star',
+  'trash',
+  'wrap',
+  'nowrap',
+  'code',
+  'markdown',
+  'check',
+  'doneAll',
+  'more',
+  'latest',
+  'paperclip',
+  'queue',
+  'edit',
+  'image',
+  'audio',
+  'video',
+  'expand',
+  'fork',
+  'goal',
+  'children',
+  'compaction',
+  'readOnly',
+  'workspaceWrite',
+  'sandboxOff',
+  'approval',
+  'shield',
+  'lock',
+  'activity',
+  'bot',
+  'baka',
+  'conversation',
+  'user',
+  'inbox',
+  'thinking',
+  'statusRecorded',
+  'statusSuccess',
+  'statusError',
+  'statusUnknown',
+  'statusStopped',
+  'statusDispatched',
+  'statusPending',
+  'loader',
+  'unread',
+  'app',
+  'calculator',
+  'micOff',
+  'speaker',
+  'keyboard',
+  'mic',
+  'camera',
+  'clipboard',
+  'link',
+  'note',
+  'snippet',
+  'symbol',
+  'rectangle',
+  'ellipse',
+  'arrow',
+  'pen',
+  'marker',
+  'text',
+  'mosaic',
+  'number',
+  'undo',
+  'redo',
+  'download',
+  'cpu',
+  'panelRight',
+  'panelRightClose',
+  'panelRightOpen',
+  'inspector',
+  'pullRequest',
+  'gitBranch',
+  'gitCommit',
+  'diff',
+  'minimize',
+  'globe',
+  'eye',
+  'eyeOff',
+  'rooms',
+  'mute',
+  'smilePlus',
+  'reply',
+  'warning',
+  'info',
+  'ask',
+  'folderOpen',
+  'squarePen',
+  'computer',
+  'phone',
+  'qr',
+] as const;
+
+export type IconName = (typeof WORKBENCH_ICON_NAMES)[number];
+
+const ICON_NAME_SET: ReadonlySet<string> = new Set(WORKBENCH_ICON_NAMES);
+
+export function isIconName(name: string): name is IconName {
+  return ICON_NAME_SET.has(name);
+}

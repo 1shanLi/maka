@@ -21,7 +21,7 @@ import type { ServiceMethods } from '../bridge';
 import {
   buildChoiceRespondInput,
   type BakaChoiceDraft,
-} from '../../../workbench/app/bakaChoicesCore.ts';
+} from '../../../../../plugins/shared/bakaChoicesCore.ts';
 
 type Agent = ServiceMethods['agent'];
 type Outbox = Agent['bakaOutbox']['output'];

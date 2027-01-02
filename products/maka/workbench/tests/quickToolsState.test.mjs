@@ -34,12 +34,12 @@ import {
   resolveQuickToolPage,
   standaloneQuickTools,
 } from '../app/quick-tools-state.ts';
-import { migrateChoices } from '../app/quick-commands.ts';
+import { migrateChoices } from '../../../../plugins/shared/quick-commands.ts';
 import {
   hasLegacyLibraryItemUsage,
   migrateUsage,
   parseLibraryToolKinds,
-} from '../app/quick-results.ts';
+} from '../../../../plugins/shared/quick-results.ts';
 
 function makeManaged(overrides) {
   return {

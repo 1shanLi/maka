@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { claimShortcutRecording } from '../app/quick-commands.ts';
+import { claimShortcutRecording } from '../../../../plugins/shared/quick-commands.ts';
 import {
   getQuickToolsAgentBridge,
   notifyQuickToolsLocalChange,
@@ -30,7 +30,7 @@ import {
   subscribeQuickToolsExternalApply,
   subscribeQuickToolsLocalChange,
   updateQuickToolsAgentBridge,
-} from '../app/quickToolsSettingsBus.ts';
+} from '../../../../plugins/shared/quickToolsSettingsBus.ts';
 import {
   applyQuickToolsSettingsLocally,
   createShortcutCoordinator,

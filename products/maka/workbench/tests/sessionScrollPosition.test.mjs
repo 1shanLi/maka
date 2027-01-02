@@ -26,7 +26,7 @@ import {
   needsPrefixFillForRestore,
   parseSessionReadingPosition,
   resolveConversationRestoreTarget,
-} from '../app/sessionScrollPositionCore.ts';
+} from '../../../../plugins/agent/conversations/ui/sessionScrollPositionCore.ts';
 
 function createMemoryStorage(initial = {}) {
   const data = new Map(Object.entries(initial));

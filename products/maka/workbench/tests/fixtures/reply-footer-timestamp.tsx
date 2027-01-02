@@ -18,12 +18,13 @@
  */
 
 import { mount, View } from 'nsh';
-import { BakaReply } from '../../app/BakaReply';
-import type { BakaTranscriptMessage } from '../../app/bakaTranscript';
-import { FinalActions } from '../../app/FinalActions';
-import { HostProvider, type Host } from '../../app/host';
+import { BakaReply } from '../../../../../plugins/agent/conversations/ui/BakaReply';
+import type { BakaTranscriptMessage } from '../../../../../plugins/agent/conversations/ui/bakaTranscript';
+import { FinalActions } from '../../../../../plugins/agent/conversations/ui/FinalActions';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { MessageRow } from '../../app/MessageRow';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import { QuickReplyRow } from '../../../../../plugins/application/quick-qa/ui/panel';
 
 const ts = (hour: number, minute: number) => Date.UTC(2026, 11, 12, hour, minute);
 
@@ -308,18 +309,7 @@ mount(() => {
           />
         </View>
         <View testID="msg-local-quick">
-          <MessageRow
-            item={localQuickAssistant}
-            ownerKey={() => 'a-local-quick'}
-            compactChat
-            localQuickReply
-            sessionId="s1"
-            through={() => 10}
-            previewImage={() => {}}
-            openLink={async () => {}}
-            userScroll={() => {}}
-            toolMaxHeight={() => 400}
-          />
+          <QuickReplyRow item={localQuickAssistant} sessionId="s1" openLink={async () => {}} />
         </View>
         <View testID="baka-text">
           <BakaReply

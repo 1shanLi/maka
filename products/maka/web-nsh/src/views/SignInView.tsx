@@ -20,8 +20,8 @@
 import { keyboardFrame, safeArea, Scroll, signal, Text, View, windowSize } from 'nsh';
 import { parseServerInviteLink } from '../../../../../plugins/shared/makaServer.ts';
 import { Icon } from '../../../workbench/app/Icon';
-import { tr } from '../../../workbench/app/locale';
-import { HeroMark } from '../../../workbench/app/QuickBar';
+import { tr } from '../../../../../plugins/shared/ui/locale';
+import { HeroMark } from '../../../../../plugins/shared/ui/QuickBar';
 import {
   SettingsButton,
   SettingsInput,
@@ -29,7 +29,7 @@ import {
   SettingsSection,
   SettingsSegmented,
   SettingsSwitch,
-} from '../../../workbench/app/SettingsPage';
+} from '../../../../../plugins/shared/ui/SettingsKit';
 import { FONT_SIZES, FONT_WEIGHTS, lookRadius, useResolvedTheme } from '@maka-agent/ui';
 import { ApiError, joinDeviceWithInvite } from '../lib/api';
 import { createDeviceEnrollmentProof } from '../lib/crypto';

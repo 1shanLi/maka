@@ -20,7 +20,7 @@
 import { effect, keymap, signal, Text, View } from 'nsh';
 import { Editor, type RichNodeViewProps } from 'nsh/base';
 import { tr } from '../../../../shared/ui/locale';
-import { SpecView } from '../../../../../products/maka/workbench/app/SpecView';
+import { SpecView } from '../../../../shared/ui/SpecView';
 import { Button, FONT_SIZES, Tooltip, lookRadius, useResolvedTheme, UiIcon } from '@maka-agent/ui';
 
 export interface SpecBlockCallbacks {

@@ -27,7 +27,7 @@ import {
   inlineFrameBorderWidth,
   inlineInitialScale,
   nextInlineZoomKind,
-} from '../app/stage/imagePreviewCore.ts';
+} from '../../../../plugins/shared/stage/imagePreviewCore.ts';
 
 test('single unnamed image keeps the fallback title without a badge', () => {
   const only = { kind: 'image', instance: 1, image: {} };

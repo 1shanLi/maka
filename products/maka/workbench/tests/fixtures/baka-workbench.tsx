@@ -19,37 +19,57 @@
 
 import { cleanup, host as nshHost, type JSX, mount, signal, Text, View } from 'nsh';
 import { MakaUiProvider, registerHostUiRuntime } from '@maka-agent/ui';
-import { defaultBakaAppearance, type BakaAppearance } from '../../app/bakaAppearance';
+import {
+  defaultBakaAppearance,
+  type BakaAppearance,
+} from '../../../../../plugins/shared/ui/bakaAppearance';
 import {
   deriveBakaWorkerPills,
   shouldShowBakaWorkerPillsForMode,
-} from '../../app/bakaWorkerPillsCore';
-import { composerToolbar, type BakaWorkerPillsMode } from '../../app/composerToolbar';
-import { visualState, workbenchAvatar } from '../../app/bakaAvatarState';
-import { BakaCapsule, bakaCapsuleLayout } from '../../app/BakaCapsule';
-import type { WorkspaceBrowserFleet } from '../../app/ComputerFilterPopover';
-import { BakaComposerActions } from '../../app/BakaComposerActions';
-import { BakaHandoffCard } from '../../app/BakaReply';
-import { BakaPanel, BakaPanelToggle } from '../../app/BakaPanel';
+} from '../../../../../plugins/agent/conversations/ui/bakaWorkerPillsCore';
+import {
+  composerToolbar,
+  type BakaWorkerPillsMode,
+} from '../../../../../plugins/shared/ui/composerToolbar';
+import { visualState, workbenchAvatar } from '../../../../../plugins/shared/ui/bakaAvatarState';
+import {
+  BakaCapsule,
+  bakaCapsuleLayout,
+} from '../../../../../plugins/agent/conversations/ui/BakaCapsule';
+import type { WorkspaceBrowserFleet } from '../../../../../plugins/agent/conversations/ui/ComputerFilterPopover';
+import { BakaComposerActions } from '../../../../../plugins/agent/conversations/ui/BakaComposerActions';
+import { BakaHandoffCard } from '../../../../../plugins/agent/conversations/ui/BakaReply';
+import {
+  BakaPanel,
+  BakaPanelToggle,
+} from '../../../../../plugins/agent/conversations/ui/BakaPanel';
 import {
   type BakaWorkbench,
   createBakaPanel,
   createBakaWorkCatalog,
   type WorkItem,
-} from '../../app/bakaWorkbench';
-import { sameSession, workMember, workRef } from '../../app/bakaWorkbenchCore';
-import { createBrowsing, type BrowserProject, type BrowserSession } from '../../app/browsing';
-import { DiscoveryPanel } from '../../app/DiscoveryPanel';
+} from '../../../../../plugins/shared/ui/bakaWorkbench';
+import {
+  sameSession,
+  workMember,
+  workRef,
+} from '../../../../../plugins/shared/ui/bakaWorkbenchCore';
+import {
+  createBrowsing,
+  type BrowserProject,
+  type BrowserSession,
+} from '../../../../../plugins/shared/ui/browsing';
+import { DiscoveryPanel } from '../../../../../plugins/agent/conversations/ui/DiscoveryPanel';
 import { Toaster } from '../../app/Feedback';
-import { type Host, HostProvider, type Input } from '../../app/host';
+import { type Host, HostProvider, type Input } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { createRoomWorkspace } from '../../app/RoomWorkspace';
+import { createRoomWorkspace } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
 import { createRootCatalog } from '../../app/rootCatalog';
-import type { RootInfo, ScopedSessionRef } from '../../app/scopedRoots';
-import { UiError } from '../../app/text';
-import { selectBakaOnRoot } from '../../app/sidebarMultiComputer';
-import { BakaNavigationProvider } from '../../app/bakaNavigation';
-import { Header } from '../../app/WorkbenchHeader';
+import type { RootInfo, ScopedSessionRef } from '../../../../../plugins/shared/ui/scopedRoots';
+import { UiError } from '../../../../../plugins/shared/ui/text';
+import { selectBakaOnRoot } from '../../../../../plugins/agent/conversations/ui/sidebarMultiComputer';
+import { BakaNavigationProvider } from '../../../../../plugins/workspace/workspace-files/ui/bakaNavigation';
+import { Header } from '../../../../../plugins/agent/conversations/ui/WorkbenchHeader';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
 import {
   canDockPreview,
@@ -57,7 +77,7 @@ import {
   Workbench,
   WorkbenchTitleBar,
 } from '../../app/Workbench';
-import { WorkspaceBrowser } from '../../app/WorkspaceBrowser';
+import { WorkspaceBrowser } from '../../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
 
 const workspacePath = '/work/maka';
 const project: BrowserProject = {

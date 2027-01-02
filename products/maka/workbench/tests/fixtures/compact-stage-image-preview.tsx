@@ -18,13 +18,16 @@
  */
 
 import { host as fixture, mount, signal, Text, View } from 'nsh';
-import { appearance } from '../../app/appearance';
-import { BakaPanel } from '../../app/BakaPanel';
-import { createBakaPanel, type BakaWorkbench } from '../../app/bakaWorkbench';
-import { HostProvider, type Host } from '../../app/host';
+import { appearance } from '../../../../../plugins/shared/ui/appearance';
+import { BakaPanel } from '../../../../../plugins/agent/conversations/ui/BakaPanel';
+import {
+  createBakaPanel,
+  type BakaWorkbench,
+} from '../../../../../plugins/shared/ui/bakaWorkbench';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { ResourcePane } from '../../app/stage/ResourcePane';
-import { createResources } from '../../app/stage/resources';
+import { ResourcePane } from '../../../../../plugins/workspace/workspace-files/ui/stage/ResourcePane';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 const sessionId = 'baka-session';

@@ -23,7 +23,7 @@ import {
   type PromptTemplate,
   upsertPromptTemplate,
   validatePromptTemplateDraft,
-} from '../../../../workbench/app/promptTemplatesCore.ts';
+} from '../../../../../../plugins/shared/ui/promptTemplatesCore.ts';
 import { navigationTriggers } from '../../../../../../plugins/agent/conversations/navigationTriggers.ts';
 import type { SettingsRpc } from './rpc';
 

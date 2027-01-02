@@ -19,7 +19,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLiveRowTracker } from '../app/liveMessageMotion.ts';
+import { createLiveRowTracker } from '../../../../plugins/agent/conversations/ui/liveMessageMotion.ts';
 
 test('historical load and pre-hydration streaming rows never animate', () => {
   const tracker = createLiveRowTracker();

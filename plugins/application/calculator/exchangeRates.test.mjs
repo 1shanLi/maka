@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { boundedJson } from '../../../products/maka/workbench/app/boundedJson.ts';
+import { boundedJson } from '../../shared/boundedJson.ts';
 import { frankfurterRates, openRates } from './exchangeRates.ts';
 
 test('open.er-api admits only positive USD quotes and preserves the provider date', () => {

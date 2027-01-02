@@ -24,7 +24,7 @@ import test from 'node:test';
 test('wrapped tool output preserves lines and aligned gutters across piece boundaries', async () => {
   const hooks = registerHooks({
     resolve(name, context, next) {
-      if (name === './locale') {
+      if (name.endsWith('/locale') || name === './locale') {
         return {
           url: 'data:text/javascript,export function tr(){throw Error()}',
           shortCircuit: true,
@@ -34,7 +34,7 @@ test('wrapped tool output preserves lines and aligned gutters across piece bound
     },
   });
   try {
-    const { codePieces } = await import('../app/codePieces.ts');
+    const { codePieces } = await import('../../../../plugins/agent/conversations/ui/codePieces.ts');
     const lines = Array.from({ length: 68 }, (_, i) => (i === 64 ? '界'.repeat(11) : 'word'));
     const gutter = lines.map((_, i) => String(i + 1));
     const pieces = codePieces(lines.join('\n'), gutter.join('\n'), 110);

@@ -33,8 +33,8 @@ import {
   sideQuotesNeedAnchoredTurn,
   turnHasPosition,
   visibleSideNotes,
-} from '../app/sideQuestionAnchors.ts';
-import { historyTurnKey } from '../app/history.ts';
+} from '../../../../plugins/shared/ui/sideQuestionAnchors.ts';
+import { historyTurnKey } from '../../../../plugins/shared/ui/history.ts';
 
 const live = (sequence, fact = `f${sequence}`, itemIndex = 0) => ({
   kind: 'live',

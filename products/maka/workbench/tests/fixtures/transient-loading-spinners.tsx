@@ -25,9 +25,9 @@ import type {
 } from '../../../../../packages/plugin-sdk/src/composer-view.js';
 import type { UiCatalog, UiModule } from '../../../../../packages/plugin-sdk/src/workbench.js';
 import { Composer } from '../../../../../plugins/agent/composer/ui/Composer';
-import { createAttachmentDraft } from '../../app/attachmentDraft';
-import type { ScopedHost } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { createAttachmentDraft } from '../../../../../plugins/agent/conversations/ui/attachmentDraft';
+import type { ScopedHost } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createPlugins } from '../../app/plugins/registry';
 import { PluginInstances } from '../../app/plugins/RuntimeView';

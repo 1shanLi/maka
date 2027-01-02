@@ -35,7 +35,7 @@ import {
   parseProbedImportTools,
   probeDefaultImportSources,
   serializeProbedImportTools,
-} from '../app/importConversationCore.ts';
+} from '../../../../plugins/shared/importConversationCore.ts';
 
 test('joinImportPath joins POSIX and Windows paths cleanly', () => {
   assert.equal(joinImportPath('/Users/alice', ['.claude']), '/Users/alice/.claude');

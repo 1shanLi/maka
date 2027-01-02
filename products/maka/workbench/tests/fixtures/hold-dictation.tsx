@@ -20,17 +20,17 @@
 import { host } from 'maka/host';
 import { cleanup, keymap, mount, signal, Text, View, type InputRef } from 'nsh';
 import { Button } from 'nsh/base';
-import { dictationPreferences } from '../../app/dictationPreferences';
+import { dictationPreferences } from '../../../../../plugins/shared/ui/dictationPreferences';
 import { Toaster } from '../../app/Feedback';
 import {
   DictationContent,
   holdDictation,
   holdDictationWindowContext,
 } from '../../app/holdDictation';
-import { currentLocale } from '../../app/locale';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RichInput } from '../../app/RichInput';
-import { WorkbenchInput } from '../../app/WorkbenchInput';
+import { RichInput } from '../../../../../plugins/shared/ui/RichInput';
+import { WorkbenchInput } from '../../../../../plugins/shared/ui/WorkbenchInput';
 
 function Fixture() {
   installWorkbenchLocaleCatalog();

@@ -25,15 +25,18 @@ import type {
   ManagedInstance,
 } from '../../../../../packages/plugin-sdk/src/generated/runtime.js';
 import type { UiRuntime } from '../../../../../packages/plugin-sdk/src/workbench.js';
-import type { Host } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
 import { createHostQuickToolsDeployment, createQuickTools } from '../../app/QuickTools';
 import {
   createVoiceAssetsController,
   type VoiceAssetActionResult,
   type VoiceAssetsHost,
-} from '../../app/dictationSettingsCore';
-import { createSettingsOperations, settingsValue } from '../../app/settingsOperations';
-import { errorText, renderText } from '../../app/text';
+} from '../../../../../plugins/shared/ui/dictationSettingsCore';
+import {
+  createSettingsOperations,
+  settingsValue,
+} from '../../../../../plugins/shared/ui/settingsOperations';
+import { errorText, renderText } from '../../../../../plugins/shared/ui/text';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 function makeQuickToolManaged(disabled: boolean): ManagedInstance {

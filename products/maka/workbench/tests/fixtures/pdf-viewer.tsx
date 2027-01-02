@@ -20,10 +20,14 @@
 import { mount, signal, Text, View } from 'nsh';
 import { Button } from '@maka-agent/ui';
 import { formatMessage } from '../../../../../packages/plugin-sdk/src/index.js';
-import { createCurrentFile, CurrentFile, type CurrentFileModel } from '../../app/CurrentFile';
-import type { Host } from '../../app/host';
-import { registerWorkbenchLocaleRuntime } from '../../app/locale';
-import { bytesToBase64 } from '../../app/viewers/pdfTransport';
+import {
+  createCurrentFile,
+  CurrentFile,
+  type CurrentFileModel,
+} from '../../../../../plugins/workspace/workspace-files/ui/CurrentFile';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { registerWorkbenchLocaleRuntime } from '../../../../../plugins/shared/ui/locale';
+import { bytesToBase64 } from '../../../../../plugins/workspace/workspace-files/ui/viewers/pdfTransport';
 import en from '../../locales/en.json' with { type: 'json' };
 
 const messages = en as Record<string, string>;

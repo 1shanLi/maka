@@ -16,7 +16,10 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-import type { ServerUpdateRequest, ServerUpdateStatus } from '../../../workbench/app/ServerUpdates';
+import type {
+  ServerUpdateRequest,
+  ServerUpdateStatus,
+} from '../../../../../plugins/settings/settings/ui/ServerUpdates';
 import type {
   MirrorReader,
   MirrorReply,

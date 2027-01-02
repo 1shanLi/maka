@@ -20,25 +20,28 @@
 import { Buffer } from 'buffer';
 import { cleanup, effect, host as fixture, mount, Scroll, signal, Text, View } from 'nsh';
 import type { AgentRoomMessage } from '../../../../packages/plugin-sdk/src/index.js';
-import { appearance } from '../../app/appearance';
-import { HistoryAttachments } from '../../app/Attachments';
-import { BakaReply } from '../../app/BakaReply';
-import type { BakaTranscriptMessage } from '../../app/bakaTranscript';
+import { appearance } from '../../../../../plugins/shared/ui/appearance';
+import { HistoryAttachments } from '../../../../../plugins/shared/ui/Attachments';
+import { BakaReply } from '../../../../../plugins/agent/conversations/ui/BakaReply';
+import type { BakaTranscriptMessage } from '../../../../../plugins/agent/conversations/ui/bakaTranscript';
 import {
   BodyImageGalleryProvider,
   createBodyImageGallery,
   extractBodyMarkdownSegmentImages,
-} from '../../app/bodyImageGallery';
-import { buildBodyImageDescriptors } from '../../app/bodyImageGalleryCore';
-import type { Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
-import type { ImagePreview } from '../../app/ImageThumbnail';
-import { type GalleryImage, ImageViewer } from '../../app/ImageViewer';
+} from '../../../../../plugins/shared/ui/bodyImageGallery';
+import { buildBodyImageDescriptors } from '../../../../../plugins/shared/bodyImageGalleryCore';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import type { ImagePreview } from '../../../../../plugins/shared/ui/ImageThumbnail';
+import { type GalleryImage, ImageViewer } from '../../../../../plugins/shared/ui/ImageViewer';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { MarkdownBody } from '../../app/MarkdownBody';
-import { RoomMessageRow } from '../../app/RoomMessageRow';
-import { bindStageShortcuts, ResourcePane } from '../../app/stage/ResourcePane';
-import { createResources } from '../../app/stage/resources';
+import { MarkdownBody } from '../../../../../plugins/shared/ui/MarkdownBody';
+import { RoomMessageRow } from '../../../../../plugins/agent/conversations/ui/RoomMessageRow';
+import {
+  bindStageShortcuts,
+  ResourcePane,
+} from '../../../../../plugins/workspace/workspace-files/ui/stage/ResourcePane';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
 import { MakaUiProvider, registerHostUiRuntime, useResolvedTheme } from '@maka-agent/ui';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
 

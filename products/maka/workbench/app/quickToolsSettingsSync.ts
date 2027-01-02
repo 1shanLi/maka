@@ -18,8 +18,8 @@
  */
 
 import { effect, platform, Storage, untracked } from 'nsh';
-import type { QuickToolsPlatform } from './quickToolsSettingsBus';
-import type { Host } from './host';
+import type { QuickToolsPlatform } from '../../../../plugins/shared/quickToolsSettingsBus';
+import type { Host } from '../../../../plugins/shared/ui/host';
 import type { QuickTools } from './QuickTools';
 import {
   startQuickToolsSyncEngine,

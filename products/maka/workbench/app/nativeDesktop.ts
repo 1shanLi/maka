@@ -19,19 +19,22 @@
 
 import { cleanup, computed, effect, host, platform, untracked } from 'nsh';
 import { Application, currentWindow, isAvailable, Menu, Tray, type MenuItem } from 'nsh/desktop';
-import { appearance } from './appearance';
-import { appUpdater } from './appUpdater';
-import { canRestartDesktop, restartDesktop } from './chrome';
-import { buildDockMenuItems } from './desktopMenuCore';
-import { currentLocale, tr } from './locale';
+import { appearance } from '../../../../plugins/shared/ui/appearance';
+import { appUpdater } from '../../../../plugins/shared/ui/appUpdater';
+import { canRestartDesktop, restartDesktop } from '../../../../plugins/shared/ui/chrome';
+import { buildDockMenuItems } from '../../../../plugins/shared/desktopMenuCore';
+import { currentLocale, tr } from '../../../../plugins/shared/ui/locale';
 import {
   activateTrayMainWindow,
   buildNativeTrayMenu,
   resolveTrayOnClick,
   type TraySystemActionId,
   type TrayUpdateMenuState,
-} from './trayMenuCore';
-import { trayActions, trayMenuPreferences } from './trayMenuPreferences';
+} from '../../../../plugins/settings/settings/ui/trayMenuCore';
+import {
+  trayActions,
+  trayMenuPreferences,
+} from '../../../../plugins/settings/settings/ui/trayMenuPreferences';
 
 function traySystemLabel(id: TraySystemActionId): string {
   switch (id) {

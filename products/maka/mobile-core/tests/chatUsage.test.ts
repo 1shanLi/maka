@@ -24,7 +24,7 @@ import { createUsageHosts } from '../app/state/usageHosts.ts';
 import {
   createUsageLimitsSubscription,
   type UsageObservation,
-} from '../../workbench/app/usageLimitsReading.ts';
+} from '../../../../plugins/shared/usageLimitsReading.ts';
 
 test('chats share in-flight and fresh usage only within a host generation; focus retains the original expiry', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 });

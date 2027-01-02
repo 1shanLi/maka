@@ -19,19 +19,19 @@
 import { cleanup, mount, View, Text, signal, host as shell } from 'nsh';
 import { Window } from 'nsh/desktop';
 import type { LanguagePreference } from '../../../../packages/plugin-sdk/src/index.js';
-import { createHost, HostProvider, uiHost } from './host';
-import { initializeAppearance } from './appearance';
-import { applyLanguagePreference, tr } from './locale';
+import { createHost, HostProvider, uiHost } from '../../../../plugins/shared/ui/host';
+import { initializeAppearance } from '../../../../plugins/shared/ui/appearance';
+import { applyLanguagePreference, tr } from '../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from './localeCatalog';
-import { computerPermissionClient } from './computerPermissionClient';
-import { SettingsButton } from './SettingsPage';
+import { computerPermissionClient } from '../../../../plugins/agent/conversations/ui/computerPermissionClient';
+import { SettingsButton } from '../../../../plugins/shared/ui/SettingsKit';
 import {
   ComputerPermissionSetup,
   PermissionDragRow,
   systemPermissionName,
   type SystemPermissionDisplayGrant,
-} from './ComputerPermissionSetup';
-import type { SystemPermissionRequest } from './computerPermissionSetupState';
+} from '../../../../plugins/agent/conversations/ui/ComputerPermissionSetup';
+import type { SystemPermissionRequest } from '../../../../plugins/agent/conversations/ui/computerPermissionSetupState';
 import {
   FONT_SIZES,
   FONT_WEIGHTS,

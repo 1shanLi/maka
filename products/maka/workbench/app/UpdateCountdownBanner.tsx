@@ -18,10 +18,10 @@
  */
 
 import { cleanup, effect, platform, signal, Text, View, windowSize } from 'nsh';
-import { appUpdater, remainingCountdownSeconds } from './appUpdater';
-import { PANEL_INSET } from './chrome';
+import { appUpdater, remainingCountdownSeconds } from '../../../../plugins/shared/ui/appUpdater';
+import { PANEL_INSET } from '../../../../plugins/shared/ui/chrome';
 import { Icon } from './Icon';
-import { currentLocale, tr } from './locale';
+import { currentLocale, tr } from '../../../../plugins/shared/ui/locale';
 import {
   Button,
   floatingSurfaceStyle,
@@ -31,8 +31,11 @@ import {
   PILL,
   useResolvedTheme,
 } from '@maka-agent/ui';
-import { extractPreUpdateHighlights, extractPreUpdateReleaseUrl } from './whatsNewCore';
-import { openReleaseNotesUrl } from './whatsNewState';
+import {
+  extractPreUpdateHighlights,
+  extractPreUpdateReleaseUrl,
+} from '../../../../plugins/shared/ui/whatsNewCore';
+import { openReleaseNotesUrl } from '../../../../plugins/shared/ui/whatsNewState';
 
 export function UpdateCountdownBanner() {
   appUpdater.init();

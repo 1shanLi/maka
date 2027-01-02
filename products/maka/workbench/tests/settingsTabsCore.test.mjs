@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nextSettingsTabKey, rovingTabKey } from '../app/settingsTabsCore.ts';
+import {
+  nextSettingsTabKey,
+  rovingTabKey,
+} from '../../../../plugins/settings/settings/ui/settingsTabsCore.ts';
 
 test('nextSettingsTabKey handles empty and single-item lists', () => {
   assert.equal(nextSettingsTabKey([], null, 'ArrowRight'), null);

@@ -25,7 +25,7 @@ import {
   isWindowsWorkspacePath,
   parseFileCompletionQuery,
   referenceEdit,
-} from '../../../../plugins/agent/composer/ui/composerCompletionSyntax.ts';
+} from '../../../../plugins/shared/composerCompletionSyntax.ts';
 
 test('quoted file completion leaves the following line intact after a trailing backslash', () => {
   const prefix = 'Open @"docs';

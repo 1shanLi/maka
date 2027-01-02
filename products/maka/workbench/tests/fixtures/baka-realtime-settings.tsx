@@ -31,9 +31,9 @@ import {
   type JSX,
 } from 'nsh';
 import type { SettingsPageInput } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
-import { realtime } from '../../app/bakaRealtime';
+import { realtime } from '../../../../../plugins/shared/ui/bakaRealtime';
 import { BakaRealtimeSettings } from '../../app/BakaRealtimeSettings';
-import { currentLocale } from '../../app/locale';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createCommands } from '../../app/QuickCommands';
 import type { QuickTools } from '../../app/QuickTools';

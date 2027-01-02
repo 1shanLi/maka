@@ -26,8 +26,11 @@ import type {
   AgentSessionPage,
   AgentSessionPosition,
 } from '../../../../packages/plugin-sdk/src/index.js';
-import { assembleChildren, type ObservedState } from './bakaTranscriptCore';
-import { trackWorkerProgress } from './workerProgress';
+import {
+  assembleChildren,
+  type ObservedState,
+} from '../../../../plugins/shared/ui/bakaTranscriptCore';
+import { trackWorkerProgress } from '../../../../plugins/agent/conversations/ui/workerProgress';
 import {
   mirrorPage,
   type MirrorProjects,
@@ -38,10 +41,17 @@ import {
   mergeMountedCatalogHead,
   rejectsExcludeScheduled,
   updateMountedCatalogStatus,
-} from './catalogStatus';
-import type { SessionGroup, SessionGroupsView } from './sessionGroups';
-import type { Output } from './host';
-import { readMirror, rootClient, type RootSubscription } from './rootClient';
+} from '../../../../plugins/shared/catalogStatus';
+import type {
+  SessionGroup,
+  SessionGroupsView,
+} from '../../../../plugins/agent/conversations/ui/sessionGroups';
+import type { Output } from '../../../../plugins/shared/ui/host';
+import {
+  readMirror,
+  rootClient,
+  type RootSubscription,
+} from '../../../../plugins/shared/ui/rootClient';
 import {
   checkoutKey,
   checkoutPath,
@@ -52,11 +62,14 @@ import {
   type CatalogSession,
   type RootInfo,
   type ScopedCatalogRow,
-} from './scopedRoots';
-import { isObservationCancelled, UiError } from './text';
-import { collectUnread } from './unread';
-import { workForRoot } from './bakaWorkbench';
-import { hiddenInConversations, workspaceSessions } from './sessionNesting';
+} from '../../../../plugins/shared/ui/scopedRoots';
+import { isObservationCancelled, UiError } from '../../../../plugins/shared/ui/text';
+import { collectUnread } from '../../../../plugins/agent/conversations/ui/unread';
+import { workForRoot } from '../../../../plugins/shared/ui/bakaWorkbench';
+import {
+  hiddenInConversations,
+  workspaceSessions,
+} from '../../../../plugins/shared/sessionNesting';
 
 const PAGE_SIZE = 32;
 

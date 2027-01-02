@@ -23,11 +23,11 @@ import type {
   AgentHistorySourceRead,
   HistoryTool,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import { messageBytes, type Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
+import { messageBytes, type Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { viewRuntimeContext } from '../../app/plugins/viewContext';
-import { ToolCard } from '../../app/ToolCard';
+import { viewRuntimeContext } from '../../../../../plugins/agent/conversations/ui/plugins/viewContext';
+import { ToolCard } from '../../../../../plugins/agent/conversations/ui/ToolCard';
 import { useResolvedTheme } from '@maka-agent/ui';
 
 const sessionId = 'session-runtime-snapshot-cards';

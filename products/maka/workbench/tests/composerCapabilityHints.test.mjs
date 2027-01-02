@@ -32,14 +32,14 @@ import {
   capabilityHintsAllowed,
   createCapabilityHintStore,
   isCapabilityHintSource,
-} from '../app/composerCapabilityHints.ts';
+} from '../../../../plugins/agent/conversations/ui/composerCapabilityHints.ts';
 import {
   createMessagePrediction,
   ensurePredictionPreferences,
   invalidatePredictionPreferences,
   observePredictionPreferences,
   predictionPreferences,
-} from '../app/messagePrediction.ts';
+} from '../../../../plugins/shared/ui/messagePrediction.ts';
 
 const enCatalog = JSON.parse(readFileSync(new URL('../locales/en.json', import.meta.url), 'utf8'));
 const zhCatalog = JSON.parse(

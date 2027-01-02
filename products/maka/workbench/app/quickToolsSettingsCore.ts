@@ -22,7 +22,7 @@ import {
   INPUT_SOURCE_STORAGE_KEYS,
   KEEP_INPUT_SOURCE_VALUE,
   normalizeInputSourceId,
-} from './inputSourceCore.ts';
+} from '../../../../plugins/shared/inputSourceCore.ts';
 import type {
   ClipboardHistoryLimit,
   QuickCommandChoice,
@@ -36,14 +36,14 @@ import type {
   QuickToolsShortcutReconciler,
   ScreenshotInkColor,
   ScreenshotInkSize,
-} from './quickToolsSettingsBus.ts';
+} from '../../../../plugins/shared/quickToolsSettingsBus.ts';
 import {
   getQuickToolsShortcutReconciler,
   publishQuickToolsExternalApply,
   registerQuickToolsAgentBridge,
   subscribeQuickToolsLocalChange,
   updateQuickToolsAgentBridge,
-} from './quickToolsSettingsBus.ts';
+} from '../../../../plugins/shared/quickToolsSettingsBus.ts';
 import {
   interceptGlobalShortcut,
   MAX_ALIAS_LENGTH,
@@ -51,7 +51,7 @@ import {
   normalAlias,
   parseChoices,
   recordable,
-} from './quick-commands.ts';
+} from '../../../../plugins/shared/quick-commands.ts';
 import {
   parseScreenshotObject,
   editableScreenshotObject,

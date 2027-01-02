@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveScopedCreateBackend, sameBackend } from '../app/modelSelectionCore.ts';
+import {
+  resolveScopedCreateBackend,
+  sameBackend,
+} from '../../../../plugins/shared/ui/modelSelectionCore.ts';
 
 test('sameBackend treats newly deserialized equivalent model and executor objects as equal', () => {
   assert.equal(

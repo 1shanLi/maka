@@ -25,7 +25,9 @@ import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
 
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../app/checklistState.ts', import.meta.url))],
+  entryPoints: [
+    fileURLToPath(new URL('../../../../plugins/shared/ui/checklistState.ts', import.meta.url)),
+  ],
   format: 'cjs',
   tsconfigRaw: {},
   write: false,

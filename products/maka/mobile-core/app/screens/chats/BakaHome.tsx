@@ -35,7 +35,7 @@ import { hasLiquidGlass } from 'nsh/mobile';
 import { NavPage, MenuButton } from 'nsh/base';
 import { connecting, disconnected, connectionFeedback, type Feedback } from './bakaFeedback';
 import { BakaAvatar } from './BakaAvatar';
-import type { BakaAvatarState } from '../../../../workbench/app/bakaAvatarState';
+import type { BakaAvatarState } from '../../../../../../plugins/shared/ui/bakaAvatarState';
 import { hasAgentEndpoint } from '../../bridge';
 import { formatCount, tr } from '../../locale';
 import {

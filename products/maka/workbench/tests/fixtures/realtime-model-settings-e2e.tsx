@@ -30,10 +30,10 @@ import type {
   SettingsViewInput,
 } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { activate as activateSettings } from '../../../../../plugins/settings/settings/ui';
-import { realtime } from '../../app/bakaRealtime';
+import { realtime } from '../../../../../plugins/shared/ui/bakaRealtime';
 import { BakaRealtimeSettings, realtimeSearch } from '../../app/BakaRealtimeSettings';
-import { createHost, HostProvider, uiHost } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { createHost, HostProvider, uiHost } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createCommands } from '../../app/QuickCommands';
 import type { QuickTools } from '../../app/QuickTools';

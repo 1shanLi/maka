@@ -27,7 +27,7 @@ import {
   needsConversationLeaveFlush,
   resolveMountedDraftLoad,
 } from '../../../../plugins/agent/conversations/ui/draftReload.ts';
-import { createDraftWriteQueue } from '../app/draftWriteQueue.ts';
+import { createDraftWriteQueue } from '../../../../plugins/agent/conversations/ui/draftWriteQueue.ts';
 
 function deferred() {
   let resolve;

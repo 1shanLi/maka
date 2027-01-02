@@ -18,13 +18,16 @@
  */
 
 import { cleanup, host as events, mount, signal, Text, View } from 'nsh';
-import { HostProvider, type Host } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import type { AgentWorkspaceSelection } from '../../../../../packages/plugin-sdk/src/index.js';
 import { resolvePendingWorkspaceTransition } from '../../../../../plugins/agent/conversations/ui/draftPermissions';
-import { RoleSelect } from '../../app/RoleSelect';
-import { rememberUsedRole, type RoleSummary } from '../../app/roleSettingsState';
+import { RoleSelect } from '../../../../../plugins/agent/conversations/ui/RoleSelect';
+import {
+  rememberUsedRole,
+  type RoleSummary,
+} from '../../../../../plugins/shared/ui/roleSettingsState';
 
 const BASE_ROLES: RoleSummary[] = [
   {

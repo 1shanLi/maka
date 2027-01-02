@@ -23,16 +23,16 @@ import {
   SpecRenderer,
   type SpecComponentRegistry,
   type SpecPresentation,
-} from '../../../workbench/app/spec/runtime';
-import { SpecSession } from '../../../workbench/app/spec/session';
-import type { SpecComponentName } from '../../../workbench/app/spec/names';
+} from '../../../../../plugins/shared/ui/spec/runtime';
+import { SpecSession } from '../../../../../plugins/shared/ui/spec/session';
+import type { SpecComponentName } from '../../../../../plugins/shared/spec/names';
 import {
   renderBeforeAfter,
   renderExecutionSteps,
   renderFlowDiagram,
   renderSequenceTrace,
   renderWaterfallSpans,
-} from '../../../workbench/app/spec/engineering.tsx';
+} from '../../../../../plugins/shared/ui/spec/engineering.tsx';
 import { ChatMarkdown, Markdown } from '../CodeBlockModal';
 import { tr } from '../locale';
 import { spacing, type } from '../theme/tokens';

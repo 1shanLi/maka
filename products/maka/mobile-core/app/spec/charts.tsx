@@ -28,8 +28,8 @@ import {
   renderScatterChart,
   renderSparkline,
   type ChartTheme,
-} from '../../../workbench/app/spec/charts';
-import type { SpecComponentRegistry } from '../../../workbench/app/spec/runtime';
+} from '../../../../../plugins/shared/ui/spec/charts';
+import type { SpecComponentRegistry } from '../../../../../plugins/shared/ui/spec/runtime';
 import { spacing, type } from '../theme/tokens';
 
 const colors: ChartTheme['colors'] = {

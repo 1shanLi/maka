@@ -25,8 +25,11 @@ import {
   hasCompleteBody,
   mergeHistoryPage,
   sameHistoryRow,
-} from '../app/history.ts';
-import { skillTokenVisibleText, splitSkillTokenSegments } from '../app/skillTokenText.ts';
+} from '../../../../plugins/shared/ui/history.ts';
+import {
+  skillTokenVisibleText,
+  splitSkillTokenSegments,
+} from '../../../../plugins/shared/ui/skillTokenText.ts';
 import {
   BoundedPlainTextCache,
   RowFindSegmentCache,
@@ -47,7 +50,7 @@ import {
   splitHighlightRuns,
   splitSourceFragments,
   stepFindMatchIndex,
-} from '../app/conversationFindCore.ts';
+} from '../../../../plugins/shared/conversationFindCore.ts';
 import { userMessagePreview } from '../../../../plugins/shared/userMessagePreview.ts';
 
 test('findLiteralRanges finds case-insensitive non-overlapping UTF-16 ranges including CJK and emoji', () => {

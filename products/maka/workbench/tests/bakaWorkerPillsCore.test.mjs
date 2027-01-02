@@ -25,7 +25,7 @@ import {
   parseWorkerPillTitle,
   shouldShowBakaWorkerPillsForMode,
   visibleWorkerPills,
-} from '../app/bakaWorkerPillsCore.ts';
+} from '../../../../plugins/agent/conversations/ui/bakaWorkerPillsCore.ts';
 
 function makeWorkItem(id, title, bucket, overrides = {}) {
   const updatedAt = overrides.updatedAt ?? 1_000_000;

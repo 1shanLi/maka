@@ -18,9 +18,9 @@
  */
 
 import { mount, signal, Text, View } from 'nsh';
-import { SpecView, specPresentation } from '../../app/SpecView';
-import { SpecRenderer } from '../../app/spec/runtime';
-import { SpecSession } from '../../app/spec/session';
+import { SpecView, specPresentation } from '../../../../../plugins/shared/ui/SpecView';
+import { SpecRenderer } from '../../../../../plugins/shared/ui/spec/runtime';
+import { SpecSession } from '../../../../../plugins/shared/ui/spec/session';
 import { Button, useResolvedTheme } from '@maka-agent/ui';
 
 const brokenSpec = JSON.stringify({

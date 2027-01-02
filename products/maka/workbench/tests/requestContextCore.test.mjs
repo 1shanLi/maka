@@ -37,7 +37,7 @@ import {
   formatNonDefaultParameters,
   groupContextTools,
   partitionContextMessages,
-} from '../app/trajectory/requestContextCore.ts';
+} from '../../../../plugins/agent/conversations/ui/trajectory/requestContextCore.ts';
 
 function sampleOverview(overrides = {}) {
   return {

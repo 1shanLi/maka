@@ -20,9 +20,9 @@
 import { ErrorBoundary, signal, untracked, View, type JSX, type Signal } from 'nsh';
 import { MakaUiProvider } from '@maka-agent/ui';
 import { RegionEmptyError, type RegionFeedbackAction } from '../Feedback';
-import { PaneSkeleton } from '../Loading';
-import { tr } from '../locale';
-import { errorText, renderText, UiError } from '../text';
+import { PaneSkeleton } from '../../../../../plugins/shared/ui/Loading';
+import { tr } from '../../../../../plugins/shared/ui/locale';
+import { errorText, renderText, UiError } from '../../../../../plugins/shared/ui/text';
 import type { Contribution, Plugins } from './registry';
 import type {
   UiContributionRef,

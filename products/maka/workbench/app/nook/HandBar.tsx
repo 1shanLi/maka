@@ -44,14 +44,14 @@ import {
   withAlpha,
 } from '@maka-agent/ui';
 import { Icon } from '../Icon';
-import { tr } from '../locale';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import {
   resolveHandBarViewModel,
   type HandBarActionId,
   type HandoverPhase,
   type NookKind,
-} from './handBarState';
-import { NOOK_HANDBAR_HEIGHT } from './liveNookGeometry';
+} from '../../../../../plugins/shared/handBarState';
+import { NOOK_HANDBAR_HEIGHT } from '../../../../../plugins/shared/liveNookGeometry';
 
 export type HandBarProps = {
   kind: () => NookKind;

@@ -18,15 +18,22 @@
  */
 
 import test from 'node:test';
-import { bakaCapsuleLayout } from '../app/bakaCapsuleLayout.ts';
-import { workbenchAvatar, bakaAvatarStatusKey } from '../app/bakaAvatarState.ts';
+import { bakaCapsuleLayout } from '../../../../plugins/agent/conversations/ui/bakaCapsuleLayout.ts';
+import {
+  workbenchAvatar,
+  bakaAvatarStatusKey,
+} from '../../../../plugins/shared/ui/bakaAvatarState.ts';
 import {
   browserOrder,
   mergeGroupedSessions,
   desktopSidebarGroups,
-} from '../app/conversationGroups.ts';
-import { mergeCatalogHeads, runtimeAdmission, sessionKey } from '../app/scopedRoots.ts';
-import { workspaceSessions } from '../app/sessionNesting.ts';
+} from '../../../../plugins/agent/conversations/ui/conversationGroups.ts';
+import {
+  mergeCatalogHeads,
+  runtimeAdmission,
+  sessionKey,
+} from '../../../../plugins/shared/ui/scopedRoots.ts';
+import { workspaceSessions } from '../../../../plugins/shared/sessionNesting.ts';
 import assert from 'node:assert/strict';
 import {
   allocateSidebarSectionHeights,
@@ -48,7 +55,7 @@ import {
   workItemsOn,
   workItemTooltip,
   workMember,
-} from '../app/bakaWorkbenchCore.ts';
+} from '../../../../plugins/shared/ui/bakaWorkbenchCore.ts';
 
 test('a notification selects the Baka on its own computer once its catalog arrives', () => {
   const sessions = new Map([['desk', 'inbox']]);

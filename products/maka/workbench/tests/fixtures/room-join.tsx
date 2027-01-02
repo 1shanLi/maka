@@ -19,12 +19,12 @@
 
 import { cleanup, host as shell, mount, signal, Text, View } from 'nsh';
 import type { UiHost } from '../../../../../packages/plugin-sdk/src/workbench';
-import { createHost, HostProvider, type Host } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { createHost, HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { openRoomJoin } from '../../app/roomInviteNavigation';
+import { openRoomJoin } from '../../../../../plugins/shared/ui/roomInviteNavigation';
 import { RoomJoin } from '../../app/RoomJoin';
-import type { RootInfo } from '../../app/scopedRoots';
+import type { RootInfo } from '../../../../../plugins/shared/ui/scopedRoots';
 
 const BASE_ROOTS: readonly RootInfo[] = [
   {

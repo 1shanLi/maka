@@ -22,7 +22,7 @@ import {
   deletePromptTemplate,
   matchPromptTemplates,
   type PromptTemplate,
-} from '../../../../workbench/app/promptTemplatesCore';
+} from '../../../../../../plugins/shared/ui/promptTemplatesCore';
 import { tr } from '../../locale';
 import { activeHostInfo } from '../../state/hostPool';
 import { type Preferences, templatePreview } from '../../state/promptTemplates';

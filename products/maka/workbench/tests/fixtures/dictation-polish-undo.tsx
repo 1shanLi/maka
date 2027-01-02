@@ -20,12 +20,12 @@
 import { ComposerInput, type ComposerInputRef } from 'maka/host';
 import { mount, signal, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
-import type { ComposerEditor } from '../../app/ComposerEditor';
+import type { ComposerEditor } from '../../../../../plugins/shared/ui/ComposerEditor';
 import {
   applyPolishedSpan,
   createPolishEpochTracker,
   dictateIntoDraft,
-} from '../../app/composerDictation';
+} from '../../../../../plugins/agent/composer/ui/composerDictation';
 
 const INITIAL_DRAFT = 'Prefix ';
 const RAW_DICTATION = '呃 请帮我测试 maka';

@@ -52,7 +52,7 @@ import {
   type TextViewImageContext,
 } from 'nsh/base';
 import { ChatMarkdown } from '../../CodeBlockModal';
-import { SpecSession, splitSpecMarkdown } from '../../../../workbench/app/spec/session';
+import { SpecSession, splitSpecMarkdown } from '../../../../../../plugins/shared/ui/spec/session';
 import { type createSpecSessions, SpecView, specExtensions } from '../../spec/SpecView';
 import { historyBodyKey, type LivePreviewSnapshot } from '../../streaming';
 import type { AgentHistoryChunk } from '../../bridge';

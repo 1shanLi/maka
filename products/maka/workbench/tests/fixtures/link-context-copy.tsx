@@ -19,14 +19,14 @@
 
 import { cleanup, mount, signal, Text, View } from 'nsh';
 import type { AgentRoomMessage } from '../../../../../packages/plugin-sdk/src/index.js';
-import { AnswerSourceList } from '../../app/AnswerSources';
-import { BakaReply } from '../../app/BakaReply';
-import { HostProvider, type Host } from '../../app/host';
+import { AnswerSourceList } from '../../../../../plugins/shared/ui/AnswerSources';
+import { BakaReply } from '../../../../../plugins/agent/conversations/ui/BakaReply';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { FinalActions } from '../../app/FinalActions';
-import { MessageRow } from '../../app/MessageRow';
-import { RoomMessageRow } from '../../app/RoomMessageRow';
-import { toast } from '../../app/toastStore';
+import { FinalActions } from '../../../../../plugins/agent/conversations/ui/FinalActions';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import { RoomMessageRow } from '../../../../../plugins/agent/conversations/ui/RoomMessageRow';
+import { toast } from '../../../../../plugins/shared/toastStore';
 
 const CHAT_MARKDOWN =
   'Plain chat intro. Visit [Apache Maka](https://github.com/apache/maka) or [**bold** and `code` docs](https://example.com/nested?a=1&b=2) or [blank link](<>) today.';

@@ -24,7 +24,7 @@ import {
   formatLegacyQuickNoteMarkdown,
   migrateLegacyQuickNotes,
   runQuickLibraryStorageOp,
-} from '../app/quick-notes-migration.ts';
+} from '../../../../plugins/shared/quick-notes-migration.ts';
 import { parseLibrary } from '../../../../plugins/application/quick-library/library.ts';
 import {
   invalidatePreviewCache,

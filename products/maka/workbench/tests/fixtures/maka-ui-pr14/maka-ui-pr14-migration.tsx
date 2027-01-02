@@ -62,11 +62,14 @@ import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();
 
-import { StatusDot as AutomationStatusDot } from '../../../app/Automations';
-import { DiscoveryDialog } from '../../../app/DiscoveryPanel';
-import type { Host } from '../../../app/host';
-import { CurrentDiff, type CurrentDiffModel } from '../../../app/CurrentDiff';
-import { workspacePathFromUtf8 } from '../../../app/currentDiffState';
+import { StatusDot as AutomationStatusDot } from '../../../../../../plugins/agent/conversations/ui/Automations';
+import { DiscoveryDialog } from '../../../../../../plugins/agent/conversations/ui/DiscoveryPanel';
+import type { Host } from '../../../../../../plugins/shared/ui/host';
+import {
+  CurrentDiff,
+  type CurrentDiffModel,
+} from '../../../../../../plugins/workspace/workspace-files/ui/CurrentDiff';
+import { workspacePathFromUtf8 } from '../../../../../../plugins/workspace/workspace-files/ui/currentDiffState';
 import {
   ComposerShelf,
   ComposerShelfRow,
@@ -75,9 +78,9 @@ import {
   RegionEmptyError,
 } from '../../../app/Feedback';
 import { Icon, isIconName } from '../../../app/Icon';
-import { DictationLivePreview } from '../../../app/InlineDictation';
-import { SharedSourceRow } from '../../../app/ModelShareViews';
-import { createReviewStore } from '../../../app/reviewState';
+import { DictationLivePreview } from '../../../../../../plugins/agent/composer/ui/InlineDictation';
+import { SharedSourceRow } from '../../../../../../plugins/settings/settings/ui/ModelShareViews';
+import { createReviewStore } from '../../../../../../plugins/workspace/workspace-files/ui/reviewState';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

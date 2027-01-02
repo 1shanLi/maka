@@ -24,7 +24,7 @@ import {
   roomDeliveryReasonKey,
   roomInlineSegments,
   roomMemberId,
-} from '../../../workbench/app/roomMessage.ts';
+} from '../../../../../plugins/shared/ui/roomMessage.ts';
 import type { AgentHistoryPage, AgentRoomMessage } from '../bridge';
 import type { RoomMember } from './sessions';
 

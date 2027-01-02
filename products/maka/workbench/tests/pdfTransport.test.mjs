@@ -32,7 +32,7 @@ import {
   parsePdfHeaderVersion,
   parseViewerInboundMessage,
   planByteRangeSlices,
-} from '../app/viewers/pdfTransport.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/viewers/pdfTransport.ts';
 
 test('PDF Find separates lines but not adjacent glyph runs, keeping highlight offsets', () => {
   const page = new PdfFindText();

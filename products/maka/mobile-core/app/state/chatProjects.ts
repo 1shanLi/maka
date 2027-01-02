@@ -28,7 +28,7 @@ import {
   type LogicalProjectGroup,
   type ProjectCheckout,
   type ScopedCatalogRow,
-} from '../../../workbench/app/scopedRoots';
+} from '../../../../../plugins/shared/ui/scopedRoots';
 import { hasAgentEndpoint, hostQuery, type ServiceMethods } from '../bridge';
 import { activeHostInfo, hostById, savedHosts, scopedHosts, selectedScopeRootId } from './hostPool';
 import { hapticSelection } from './preferences';

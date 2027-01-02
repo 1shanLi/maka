@@ -29,8 +29,7 @@ import type {
   SkillLibraryCursor,
   SkillLibraryEntry,
 } from '../../../packages/plugin-sdk/src/index.js';
-import type { ConfigurationWorkspace } from '../../../products/maka/workbench/app/ConfigurationScope';
-import type { SettingsOperations } from './settingsOperations';
+import type { ConfigurationWorkspace, SettingsOperations } from './settingsOperations';
 import { createSettingsDiscard } from './settingsDiscard';
 import { sameValue } from '../value';
 import { withThinkingLevel } from './modelSelection';

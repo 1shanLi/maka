@@ -24,7 +24,7 @@ import {
   createSidebarHoverCore,
   SIDEBAR_HOVER_CLOSE_DELAY_MS,
   supportsSidebarHoverPeek,
-} from '../app/sidebarHoverCore.ts';
+} from '../../../../plugins/shared/sidebarHoverCore.ts';
 
 function desktopPeek(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });

@@ -21,7 +21,7 @@ import {
   formatRoomPreviewText,
   roomAuthorSession,
   roomMemberId,
-} from '../../../../workbench/app/roomMessage.ts';
+} from '../../../../../../plugins/shared/ui/roomMessage.ts';
 import type { AgentHistoryPage } from '../../bridge';
 import type { RoomMember } from '../../state/sessions';
 

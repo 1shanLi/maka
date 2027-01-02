@@ -34,7 +34,7 @@ import {
   splitPane,
   terminalShortcut,
   usePowerShellQuoting,
-} from '../app/terminalLayout.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/terminalLayout.ts';
 
 test('binary split tree splits, resizes, navigates neighbors, and collapses cleanly', () => {
   let root = { kind: 'pane', ref: 's1' };

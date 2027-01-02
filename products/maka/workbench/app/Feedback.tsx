@@ -33,16 +33,16 @@ import {
   type ViewStyle,
 } from 'nsh';
 import { Presence } from 'nsh/base';
-import { PANEL_INSET, toasterTop } from './chrome';
+import { PANEL_INSET, toasterTop } from '../../../../plugins/shared/ui/chrome';
 import { Icon } from './Icon';
-import { tr } from './locale';
+import { tr } from '../../../../plugins/shared/ui/locale';
 import {
   getToastStore,
   type ToastAction,
   type ToastRecord,
   type ToastStore,
   type ToastTone,
-} from './toastStore';
+} from '../../../../plugins/shared/toastStore';
 import {
   Button,
   COMPOSER_TRAY_INSET,

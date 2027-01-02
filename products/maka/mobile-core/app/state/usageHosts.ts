@@ -18,7 +18,7 @@
  */
 
 import type { hostQuery, HostStateSnapshot } from '../bridge';
-import type { UsageLimitsHost } from '../../../workbench/app/usageLimitsReading';
+import type { UsageLimitsHost } from '../../../../../plugins/shared/usageLimitsReading';
 
 // The shared usage store keys its WeakMap by the adapter itself.
 export function createUsageHosts(query: typeof hostQuery) {

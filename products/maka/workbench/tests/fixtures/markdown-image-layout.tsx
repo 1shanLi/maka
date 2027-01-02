@@ -19,9 +19,9 @@
 
 import { mount, Scroll, signal, View } from 'nsh';
 
-import type { Row } from '../../app/history';
-import { HostProvider, type Host } from '../../app/host';
-import { MarkdownBody } from '../../app/MarkdownBody';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { MarkdownBody } from '../../../../../plugins/shared/ui/MarkdownBody';
 import { Button } from '@maka-agent/ui';
 
 const MARKDOWN = [

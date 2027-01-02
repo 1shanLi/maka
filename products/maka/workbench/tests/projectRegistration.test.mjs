@@ -22,8 +22,8 @@ import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test, { after, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { desktopSidebarGroups } from '../app/conversationGroups.ts';
-import { workspaceSessions } from '../app/sessionNesting.ts';
+import { desktopSidebarGroups } from '../../../../plugins/agent/conversations/ui/conversationGroups.ts';
+import { workspaceSessions } from '../../../../plugins/shared/sessionNesting.ts';
 
 let listActiveGroupSessions;
 let removeSidebarProject;
@@ -101,7 +101,7 @@ before(async () => {
     delete globalThis.__makaProjectRegistrationTestNsh;
   };
   ({ listActiveGroupSessions, removeSidebarProject } = await import(
-    '../app/projectRegistration.ts'
+    '../../../../plugins/agent/conversations/ui/projectRegistration.ts'
   ));
 });
 

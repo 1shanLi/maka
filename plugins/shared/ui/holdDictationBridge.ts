@@ -63,6 +63,8 @@ export interface HoldDictationBinding {
 
 export interface HoldDictationBridge {
   isHoldDictationListeningEnabled(): boolean;
+  hasActiveHoldDictation?(): boolean;
+  cancelAllHoldDictation?(): void;
   bindHoldDictationTarget(
     target: HoldDictationTargetLike,
     enabled?: () => boolean,
@@ -110,6 +112,15 @@ export function registerFallbackHoldDictationBridge(bridge: HoldDictationBridge)
 export function isHoldDictationListeningEnabled(): boolean {
   const bridge = getRegistry().current();
   return bridge ? bridge.isHoldDictationListeningEnabled() : false;
+}
+
+export function hasActiveHoldDictation(): boolean {
+  const bridge = getRegistry().current();
+  return bridge?.hasActiveHoldDictation ? bridge.hasActiveHoldDictation() : false;
+}
+
+export function cancelAllHoldDictation(): void {
+  getRegistry().current()?.cancelAllHoldDictation?.();
 }
 
 export function bindHoldDictationTarget(

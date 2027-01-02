@@ -28,7 +28,7 @@ import {
   resolveNookShellSize,
   resolveTuckHandleWidth,
   resolveTuckedPanEnd,
-} from '../app/nook/liveNookGeometry.ts';
+} from '../../../../plugins/shared/liveNookGeometry.ts';
 import {
   HANDBAR_PRIMARY_MIN_WIDTH,
   computeSoftTimeoutState,
@@ -39,7 +39,7 @@ import {
   isComputerOwnedHandover,
   isControlReplySettled,
   resolveHandBarViewModel,
-} from '../app/nook/handBarState.ts';
+} from '../../../../plugins/shared/handBarState.ts';
 import {
   MAX_LIVE_NOOK_SLOTS,
   activeNookSlot,
@@ -54,7 +54,7 @@ import {
   tuckNookStage,
   untuckNookStage,
   upsertNookSlot,
-} from '../app/nook/liveNookRegistryCore.ts';
+} from '../../../../plugins/shared/liveNookRegistryCore.ts';
 
 const VIEWPORT = { width: 1200, height: 800 };
 

@@ -23,12 +23,12 @@ import type {
   AgentImportResult,
 } from '../../../../../packages/plugin-sdk/src/index.js';
 import type { UiHost } from '../../../../../packages/plugin-sdk/src/workbench';
-import { createHost, HostProvider } from '../../app/host';
-import { ImportSettings } from '../../app/ImportSettings';
-import { createImportSettings } from '../../app/importSettingsState';
-import { currentLocale } from '../../app/locale';
+import { createHost, HostProvider } from '../../../../../plugins/shared/ui/host';
+import { ImportSettings } from '../../../../../plugins/settings/settings/ui/ImportSettings';
+import { createImportSettings } from '../../../../../plugins/settings/settings/ui/importSettingsState';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { SettingsButton, SettingsWideProvider } from '../../app/SettingsPage';
+import { SettingsButton, SettingsWideProvider } from '../../../../../plugins/shared/ui/SettingsKit';
 
 function Fixture() {
   installWorkbenchLocaleCatalog();

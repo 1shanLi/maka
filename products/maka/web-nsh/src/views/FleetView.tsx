@@ -18,9 +18,9 @@
  */
 
 import { cleanup, signal, Text, View } from 'nsh';
-import { ServerUpdates } from '../../../workbench/app/ServerUpdates';
-import { HostUpdates } from '../../../workbench/app/HostUpdates';
-import { tr } from '../../../workbench/app/locale';
+import { ServerUpdates } from '../../../../../plugins/settings/settings/ui/ServerUpdates';
+import { HostUpdates } from '../../../../../plugins/shared/ui/HostUpdates';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import {
   SettingsBody,
   SettingsButton,
@@ -30,7 +30,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSegmented,
-} from '../../../workbench/app/SettingsPage';
+} from '../../../../../plugins/shared/ui/SettingsKit';
 import {
   FONT_SIZES,
   resolveStatusDotColor,

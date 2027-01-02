@@ -39,27 +39,24 @@ import {
   type ConversationPreviewInput,
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import { createConversationUi, SessionSurface, type ConversationWindow } from './SessionSurface';
-import { resourceSessions } from '../../../../products/maka/workbench/app/floating/FloatingOverlayController';
-import { createWindowForeground } from '../../../../products/maka/workbench/app/activation';
-import { StageComposerOutlet } from '../../../../products/maka/workbench/app/StageFloatingComposer';
-import { invokeFocusedConversation } from '../../../../products/maka/workbench/app/conversationCommands';
+import { resourceSessions } from '../../../shared/ui/floating/FloatingOverlayController';
+import { createWindowForeground } from './activation';
+import { StageComposerOutlet } from './StageFloatingComposer';
+import { invokeFocusedConversation } from './conversationCommands';
 import type { WorkspaceViewHandle } from '../../../../packages/plugin-sdk/src/workspace-view.js';
 import { RoomView } from './RoomView';
 import { createHost, HostProvider, type Output } from '../../../shared/ui/host';
 import { initializeComposerToolbar } from '../../../shared/ui/composerToolbar';
 import { initializeSidebarPreferences } from '../../../shared/ui/sidebarPreferences';
-import { whenSessionScrollIdle } from '../../../../products/maka/workbench/app/sessionScrollPosition';
-import {
-  createRoomPeople,
-  RoomTimeline,
-} from '../../../../products/maka/workbench/app/RoomWorkspace';
+import { whenSessionScrollIdle } from './sessionScrollPosition';
+import { createRoomPeople, RoomTimeline } from './RoomWorkspace';
 import { qualifiedRoomSession } from '../../../shared/ui/roomMessage';
-import type { RoomComposerHandle } from '../../../../products/maka/workbench/app/RoomComposer';
+import type { RoomComposerHandle } from './RoomComposer';
 import { ConversationSkeleton } from '../../../shared/ui/Loading';
 import { RegionEmptyError } from '../../../shared/ui/FeedbackKit';
 import { tr } from '../../../shared/ui/locale';
 import { IconButton } from '@maka-agent/ui';
-import { Header } from '../../../../products/maka/workbench/app/WorkbenchHeader';
+import { Header } from './WorkbenchHeader';
 import { createText, errorText, UiError } from '../../../shared/ui/text';
 
 type JoinedRoom = Output<'agent', 'joinedRooms'>['rooms'][number];

@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseSafeRemoteImageUrl } from '../app/remoteImageUrl.ts';
+import { parseSafeRemoteImageUrl } from '../../../../plugins/shared/remoteImageUrl.ts';
 
 test('admits strict public HTTPS raster image URLs', () => {
   const cases = [

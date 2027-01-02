@@ -18,7 +18,7 @@
  */
 
 import { cleanup, effect, signal, untracked } from 'nsh';
-import { formatExpiryDate } from '../../../../workbench/app/memorySettingsCore';
+import { formatExpiryDate } from '../../../../../../plugins/shared/memorySettingsCore';
 import { tr } from '../../locale';
 import { activeHostInfo } from '../../state/hostPool';
 import {

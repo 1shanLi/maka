@@ -26,8 +26,8 @@ import {
   encodeChannelSearchTarget,
   isChannelSettingsContribution,
   resolveSelectedChannel,
-} from '../app/channelSettingsCore.ts';
-import { filterSettings } from '../app/settingsSearch.ts';
+} from '../../../../plugins/settings/settings/ui/channelSettingsCore.ts';
+import { filterSettings } from '../../../../plugins/settings/settings/ui/settingsSearch.ts';
 
 function makeSettingsContribution({
   key,

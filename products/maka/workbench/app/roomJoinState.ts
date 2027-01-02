@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import type { RootConnectionState } from './scopedRoots';
+import type { RootConnectionState } from '../../../../plugins/shared/ui/scopedRoots';
 
 export type JoinHostCandidate = Readonly<{
   rootId: string;

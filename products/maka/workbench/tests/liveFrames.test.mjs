@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { liveImageUri, frameResult } from '../app/liveFrames.ts';
+import { liveImageUri, frameResult } from '../../../../plugins/shared/liveFrames.ts';
 
 const frame = { mimeType: 'image/png', width: 1, height: 1, dataBase64: 'iVBORw0KGgo=' };
 

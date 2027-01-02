@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { formatRoomPreviewText } from '../../../workbench/app/roomMessage';
+import { formatRoomPreviewText } from '../../../../../plugins/shared/ui/roomMessage';
 import { cleanup, computed, effect, safeAreaInsets, Scroll, signal, token } from 'nsh';
 import { AlertDialog, NavPage } from 'nsh/base';
 import type {
@@ -32,7 +32,7 @@ import {
   isFinishedStatus,
   scheduleOutcomeLabelKey,
   scheduleStatusLabelKey,
-} from '../../../workbench/app/automationsCore';
+} from '../../../../../plugins/shared/ui/automationsCore';
 import { hostQuery } from '../bridge';
 import { currentLocale, currentTimeZone, tr, type MessageKey } from '../locale';
 import { automationPages, changeAutomation, automationError } from '../state/automations';

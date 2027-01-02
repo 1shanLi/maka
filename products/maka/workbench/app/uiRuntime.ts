@@ -27,12 +27,15 @@ import {
   type UiRuntimeContract,
 } from '@maka-agent/ui';
 import type { UiToolkit } from '../../../../packages/plugin-sdk/src/workbench.js';
-import { appearance } from './appearance';
+import { appearance } from '../../../../plugins/shared/ui/appearance';
 import { Icon, isIconName } from './Icon';
-import { currentLocale, isRtlLayout } from './locale';
-import { hasOpenModalSurface, trackOpenModalSurface } from './ModalDialog';
-import { getToastStore } from './toastStore';
-import { acquireSidebarHoverHold } from './sidebarHoverHold';
+import { currentLocale, isRtlLayout } from '../../../../plugins/shared/ui/locale';
+import {
+  hasOpenModalSurface,
+  trackOpenModalSurface,
+} from '../../../../plugins/shared/ui/ModalDialog';
+import { getToastStore } from '../../../../plugins/shared/toastStore';
+import { acquireSidebarHoverHold } from '../../../../plugins/shared/ui/sidebarHoverHold';
 
 const isHighContrast = (): boolean => {
   const value = platform.idiom === 'terminal' ? null : appearance.look();

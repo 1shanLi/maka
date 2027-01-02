@@ -23,8 +23,8 @@ import type {
   AgentChecklist,
   AgentTodoItem,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import { ComposerDetails } from '../../app/ComposerDetails';
-import { currentLocale } from '../../app/locale';
+import { ComposerDetails } from '../../../../../plugins/shared/ui/ComposerDetails';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import {
   FONT_SIZES,

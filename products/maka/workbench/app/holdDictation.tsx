@@ -31,31 +31,37 @@ import {
   type KeyEvent,
   type JSX,
 } from 'nsh';
-import { realtime } from './bakaRealtime';
-import { dictationPreferences, supportsDictation } from './dictationPreferences';
+import { realtime } from '../../../../plugins/shared/ui/bakaRealtime';
+import {
+  dictationPreferences,
+  supportsDictation,
+} from '../../../../plugins/shared/ui/dictationPreferences';
 import {
   createHoldDictationMachine,
   hasActiveHoldDictation,
   isHoldTargetEligible,
   setHoldDictationActive,
   type HoldDictationSelection,
-} from './holdDictationCore';
-import { hasActiveInlineDictation, localizeDictationError } from './InlineDictation';
-import { LoadingIndicator } from './Loading';
+} from '../../../../plugins/agent/composer/ui/holdDictationCore';
+import {
+  hasActiveInlineDictation,
+  localizeDictationError,
+} from '../../../../plugins/agent/composer/ui/InlineDictation';
+import { LoadingIndicator } from '../../../../plugins/shared/ui/Loading';
 import {
   holdDictationWindowContext,
   registerFallbackHoldDictationBridge,
   registerHostHoldDictationBridge,
 } from '../../../../plugins/shared/ui/holdDictationBridge.ts';
-import { tr } from './locale';
-import { toast } from './toastStore';
+import { tr } from '../../../../plugins/shared/ui/locale';
+import { toast } from '../../../../plugins/shared/toastStore';
 import {
   createStreamingDictationTracker,
   emptyLiveDictationPreview,
   elapsedDictationSeconds,
   slicePreviewTailForViewport,
   type LiveDictationPreview,
-} from './streamingDictationCore';
+} from '../../../../plugins/agent/composer/ui/streamingDictationCore';
 import {
   FONT_SIZES,
   FONT_WEIGHTS,
@@ -483,12 +489,16 @@ export function bindHoldDictationTarget(target: HoldDictationTarget, enabled?: (
 export function registerWorkbenchHoldDictation(): () => void {
   return registerHostHoldDictationBridge({
     isHoldDictationListeningEnabled,
+    hasActiveHoldDictation,
+    cancelAllHoldDictation: () => holdDictation.cancelAll(),
     bindHoldDictationTarget,
   });
 }
 
 registerFallbackHoldDictationBridge({
   isHoldDictationListeningEnabled,
+  hasActiveHoldDictation,
+  cancelAllHoldDictation: () => holdDictation.cancelAll(),
   bindHoldDictationTarget,
 });
 

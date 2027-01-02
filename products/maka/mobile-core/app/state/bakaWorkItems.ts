@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { sessionInvocation } from '../../../../../plugins/agent/composer/ui/composerCompletionSyntax.ts';
+import { sessionInvocation } from '../../../../../plugins/shared/composerCompletionSyntax.ts';
 import type {
   AgentSession,
   AgentWorkBucket,

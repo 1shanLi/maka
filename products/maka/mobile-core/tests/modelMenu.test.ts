@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { thinkingLevel, withThinkingLevel } from '../../workbench/app/modelSelectionCore.ts';
+import {
+  thinkingLevel,
+  withThinkingLevel,
+} from '../../../../plugins/shared/ui/modelSelectionCore.ts';
 import { choiceMenuItems, modelOption } from '../app/state/modelMenu.ts';
 import {
   resolveModelSelection,

@@ -24,7 +24,7 @@ import {
   mergeHistoryPage,
   pruneConversationWindowStates,
   stableRowId,
-} from '../app/history.ts';
+} from '../../../../plugins/shared/ui/history.ts';
 
 const cell = (value) => () => value;
 

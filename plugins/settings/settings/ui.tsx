@@ -36,83 +36,64 @@ import {
   type SettingsRoute,
   type SettingsViewInput,
 } from '../../../packages/plugin-sdk/src/workbench-views.js';
-import { settingsItems } from '../../../products/maka/workbench/app/settingsSearchCatalog';
-import { BrandIcon } from '../../../products/maka/workbench/app/BrandIcon';
-import { ModelSettings } from '../../../products/maka/workbench/app/ModelSettings';
-import { trayMenuPreferences } from '../../../products/maka/workbench/app/trayMenuPreferences';
-import { inputSourcePreferences } from '../../../products/maka/workbench/app/inputSourcePreferences';
+import { settingsItems } from './ui/settingsSearchCatalog';
+import { BrandIcon } from '../../shared/ui/BrandIcon';
+import { ModelSettings } from './ui/ModelSettings';
+import { trayMenuPreferences } from './ui/trayMenuPreferences';
+import { inputSourcePreferences } from '../../shared/ui/inputSourcePreferences';
 import { dictationPreferences, supportsDictation } from '../../shared/ui/dictationPreferences';
-import { BUILTIN_LOCAL_MODELS_ANCHOR_ID } from '../../../products/maka/workbench/app/builtinLocalModelsCore';
+import { BUILTIN_LOCAL_MODELS_ANCHOR_ID } from '../../shared/ui/builtinLocalModelsCore';
 import {
   createDictationDraft,
   DictationSettings,
-} from '../../../products/maka/workbench/app/DictationSettings';
+} from '../../application/dictation/ui/DictationSettings';
 import { useSettingsAnchorHighlight } from '../../shared/ui/SettingsAnchor';
-import { ConnectionSettings } from '../../../products/maka/workbench/app/ConnectionSettings';
-import { GeneralSettings } from '../../../products/maka/workbench/app/GeneralSettings';
-import { MemorySettings } from '../../../products/maka/workbench/app/MemorySettings';
-import { createMemorySettings } from '../../../products/maka/workbench/app/memorySettingsState';
-import { SystemPermissionSettings } from '../../../products/maka/workbench/app/SystemPermissionSettings';
-import { createPermissionSettings } from '../../../products/maka/workbench/app/permissionSettingsState';
-import { RemoteAccessSettings } from '../../../products/maka/workbench/app/RemoteAccessSettings';
+import { ConnectionSettings } from './ui/ConnectionSettings';
+import { GeneralSettings } from './ui/GeneralSettings';
+import { MemorySettings } from './ui/MemorySettings';
+import { createMemorySettings } from './ui/memorySettingsState';
+import { SystemPermissionSettings } from './ui/SystemPermissionSettings';
+import { createPermissionSettings } from './ui/permissionSettingsState';
+import { RemoteAccessSettings } from './ui/RemoteAccessSettings';
 import type { ApplicationHost } from 'maka/host';
-import { createRemoteAccessSettings } from '../../../products/maka/workbench/app/remoteAccessSettingsState';
-import { NetworkSettings } from '../../../products/maka/workbench/app/NetworkSettings';
-import { StorageSettings } from '../../../products/maka/workbench/app/StorageSettings';
+import { createRemoteAccessSettings } from './ui/remoteAccessSettingsState';
+import { NetworkSettings } from './ui/NetworkSettings';
+import { StorageSettings } from './ui/StorageSettings';
 import { createStorageSettings } from '../../shared/ui/storageSettingsState';
-import { ImportSettings } from '../../../products/maka/workbench/app/ImportSettings';
-import { createImportSettings } from '../../../products/maka/workbench/app/importSettingsState';
-import { parseImportSettingsPage } from '../../../products/maka/workbench/app/importConversationCore';
-import {
-  ChannelsSettings,
-  channelsSettingsSearch,
-} from '../../../products/maka/workbench/app/ChannelsSettings';
-import { WebSearchSettings } from '../../../products/maka/workbench/app/WebSearchSettings';
-import { createWebSearchSettings } from '../../../products/maka/workbench/app/webSearchSettingsState';
-import { PluginSettings } from '../../../products/maka/workbench/app/PluginSettings';
-import { SkillSettings } from '../../../products/maka/workbench/app/SkillSettings';
-import { createDecisionModelSettings } from '../../../products/maka/workbench/app/decisionModelSettingsState';
-import { createImageGenerationSettings } from '../../../products/maka/workbench/app/imageGenerationSettingsState';
-import { createExternalAgentSettings } from '../../../products/maka/workbench/app/externalAgentSettingsState';
-import { McpSettings } from '../../../products/maka/workbench/app/McpSettings';
-import { createSkillSettings } from '../../../products/maka/workbench/app/skillSettingsState';
-import { createMcpSettings } from '../../../products/maka/workbench/app/mcpSettingsState';
-import { createConfigurationWorkspace } from '../../../products/maka/workbench/app/ConfigurationScope';
-import { createModelShareSettings } from '../../../products/maka/workbench/app/modelShareState';
-import {
-  createModelSettings,
-  type ModelSettingsSnapshot,
-} from '../../../products/maka/workbench/app/settings';
-import {
-  createGeneralSettings,
-  type GeneralSettingsSnapshot,
-} from '../../../products/maka/workbench/app/generalSettingsState';
-import {
-  createNetworkSettings,
-  type NetworkSettingsSnapshot,
-} from '../../../products/maka/workbench/app/networkSettingsState';
-import {
-  createPluginSettings,
-  type PluginSettingsSnapshot,
-} from '../../../products/maka/workbench/app/pluginSettingsState';
+import { ImportSettings } from './ui/ImportSettings';
+import { createImportSettings } from './ui/importSettingsState';
+import { parseImportSettingsPage } from '../../shared/importConversationCore';
+import { ChannelsSettings, channelsSettingsSearch } from './ui/ChannelsSettings';
+import { WebSearchSettings } from './ui/WebSearchSettings';
+import { createWebSearchSettings } from './ui/webSearchSettingsState';
+import { PluginSettings } from './ui/PluginSettings';
+import { SkillSettings } from './ui/SkillSettings';
+import { createDecisionModelSettings } from './ui/decisionModelSettingsState';
+import { createImageGenerationSettings } from './ui/imageGenerationSettingsState';
+import { createExternalAgentSettings } from './ui/externalAgentSettingsState';
+import { McpSettings } from './ui/McpSettings';
+import { createSkillSettings } from './ui/skillSettingsState';
+import { createMcpSettings } from './ui/mcpSettingsState';
+import { createConfigurationWorkspace } from './ui/ConfigurationScope';
+import { createModelShareSettings } from './ui/modelShareState';
+import { createModelSettings, type ModelSettingsSnapshot } from '../../shared/ui/settings';
+import { createGeneralSettings, type GeneralSettingsSnapshot } from './ui/generalSettingsState';
+import { createNetworkSettings, type NetworkSettingsSnapshot } from './ui/networkSettingsState';
+import { createPluginSettings, type PluginSettingsSnapshot } from './ui/pluginSettingsState';
 import { createSettingsOperations } from '../../shared/ui/settingsOperations';
 import { tr } from '../../shared/ui/locale';
-import { providerVendorTitle } from '../../../products/maka/workbench/app/providerCatalog';
-import { providerLabel } from '../../../products/maka/workbench/app/settingsLabels';
-import { supportsAppIcon } from '../../../products/maka/workbench/app/appIcons';
-import { appearance, initializeAppearance } from '../../../products/maka/workbench/app/appearance';
+import { providerVendorTitle } from '../../shared/ui/providerCatalog';
+import { providerLabel } from '../../shared/ui/settingsLabels';
+import { supportsAppIcon } from './ui/appIcons';
+import { appearance, initializeAppearance } from '../../shared/ui/appearance';
 import { composerToolbar, initializeComposerToolbar } from '../../shared/ui/composerToolbar';
 import { promptTemplates } from '../../shared/ui/promptTemplates';
 import { collectReservedSlashTriggers } from '../../shared/ui/promptTemplatesCore';
-import {
-  initializeUiScale,
-  uiScale,
-  type UiScaleSnapshot,
-} from '../../../products/maka/workbench/app/uiScale';
+import { initializeUiScale, uiScale, type UiScaleSnapshot } from './ui/uiScale';
 import { sameValue } from '../../shared/value';
 import { createHost, HostProvider, uiHost } from '../../shared/ui/host';
 
-import { RoleSettings } from '../../../products/maka/workbench/app/RoleSettings';
+import { RoleSettings } from './ui/RoleSettings';
 import { createRoleSettings, type RoleSettingsSnapshot } from '../../shared/ui/roleSettingsState';
 
 type Snapshot = {

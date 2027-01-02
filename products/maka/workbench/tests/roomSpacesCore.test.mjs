@@ -39,7 +39,7 @@ import {
   switchPrimarySpace,
   toggleCompanionChatInLayout,
   unmountSpaceFromLayout,
-} from '../app/roomSpacesCore.ts';
+} from '../../../../plugins/shared/ui/roomSpacesCore.ts';
 
 test('poker → arena → poker only accepts events and send failures from the mounted view', async () => {
   let token = 'poker-1';
@@ -297,7 +297,9 @@ test('base64 binary helpers round-trip arbitrary non-UTF8 bytes cleanly', () => 
   assert.deepEqual(Array.from(decodeBase64Bytes('')), []);
 });
 
-const { dispatchRoomModelShare } = await import('../app/roomModelShare.ts');
+const { dispatchRoomModelShare } = await import(
+  '../../../../plugins/agent/conversations/ui/roomModelShare.ts'
+);
 const { createSpaceClient } = await import('../../../../packages/plugin-sdk/src/space.ts');
 
 function roomClient(host) {

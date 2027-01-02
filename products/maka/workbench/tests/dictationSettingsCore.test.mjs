@@ -60,12 +60,12 @@ import {
   resolveRecordingTarget,
   savedPolishDictionaryDraft,
   savedTextDraft,
-} from '../app/dictationSettingsCore.ts';
+} from '../../../../plugins/shared/ui/dictationSettingsCore.ts';
 import {
   applyPolishedSpan,
   createPolishEpochTracker,
   shouldPolishDictationOnFinish,
-} from '../app/composerDictation.ts';
+} from '../../../../plugins/agent/composer/ui/composerDictation.ts';
 
 function cloudChoice(overrides = {}) {
   return {
@@ -2438,7 +2438,7 @@ test('auto-enable and auto-select refuse connections missing a required dictatio
 });
 
 test('Qwen3-ASR 1.7B flagship tier helpers and 5-asset bundle summarization', async () => {
-  const core = await import('../app/dictationSettingsCore.ts');
+  const core = await import('../../../../plugins/shared/ui/dictationSettingsCore.ts');
   assert.equal(core.QWEN3_ASR_1_7B_LOCAL_VOICE_MODEL_ID, 'qwen3-asr-1.7b-q8');
   assert.equal(core.QWEN3_ASR_1_7B_BUNDLE_IDS.length, 5);
   assert.equal(core.isQwen3AsrModelId('qwen3-asr-0.6b-q8'), true);

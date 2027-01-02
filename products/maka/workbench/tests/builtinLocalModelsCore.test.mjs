@@ -35,7 +35,7 @@ import {
   resolveBuiltinLocalPolishNoticeKind,
   resolveLocalDictationPolishAction,
   resolveLocalLlmAcceleration,
-} from '../app/builtinLocalModelsCore.ts';
+} from '../../../../plugins/shared/ui/builtinLocalModelsCore.ts';
 
 test('extractBuiltinLocalModelViews maps curated models with progress and installed state', () => {
   const views = extractBuiltinLocalModelViews({

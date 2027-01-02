@@ -30,7 +30,7 @@ import {
   groupEnabledState,
   groupManagedInstances,
   type PluginEntryGroup,
-} from './pluginGrouping.ts';
+} from '../../../../plugins/shared/pluginGrouping.ts';
 
 export const QUICK_TOOL_VIEW_CONTRACT = 'maka.quick-launcher.tool';
 export const QUICK_PANEL_VIEW_CONTRACT = 'maka.quick-launcher.panel';

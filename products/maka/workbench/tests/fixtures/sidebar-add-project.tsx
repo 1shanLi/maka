@@ -25,14 +25,14 @@ import type {
   AgentSession,
   AgentSessionFilter,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Browsing, BrowserScope } from '../../app/browsing';
-import { HostProvider, type Host } from '../../app/host';
-import { applyLanguagePreference } from '../../app/locale';
+import type { Browsing, BrowserScope } from '../../../../../plugins/shared/ui/browsing';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { applyLanguagePreference } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { ProjectRestoreDialog } from '../../app/ProjectRestoreDialog';
-import { createProjectRegistrationController } from '../../app/projectRegistration';
-import { WorkspaceBrowser } from '../../app/WorkspaceBrowser';
-import { WorkspacePicker } from '../../app/WorkspacePicker';
+import { ProjectRestoreDialog } from '../../../../../plugins/agent/conversations/ui/ProjectRestoreDialog';
+import { createProjectRegistrationController } from '../../../../../plugins/agent/conversations/ui/projectRegistration';
+import { WorkspaceBrowser } from '../../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
+import { WorkspacePicker } from '../../../../../plugins/shared/ui/WorkspacePicker';
 
 const noop = () => {};
 const asyncNoop = async () => {};

@@ -19,11 +19,16 @@
 
 import { cleanup, mount, Scroll, signal, Text, View } from 'nsh';
 
-import type { Row } from '../../app/history';
-import { AgentLoader, ThinkingPeek, WaitIndicator, type AgentLoaderState } from '../../app/Loading';
-import { MarkdownBody } from '../../app/MarkdownBody';
-import { SideHeader } from '../../app/SideQuestionCard';
-import { StreamText } from '../../app/StreamText';
+import type { Row } from '../../../../../plugins/shared/ui/history';
+import {
+  AgentLoader,
+  ThinkingPeek,
+  WaitIndicator,
+  type AgentLoaderState,
+} from '../../../../../plugins/shared/ui/Loading';
+import { MarkdownBody } from '../../../../../plugins/shared/ui/MarkdownBody';
+import { SideHeader } from '../../../../../plugins/agent/conversations/ui/SideQuestionCard';
+import { StreamText } from '../../../../../plugins/shared/ui/StreamText';
 import { Button, FONT_SIZES, proportionalLineHeight, useResolvedTheme } from '@maka-agent/ui';
 const captionTextStyle = () => ({
   fontSize: FONT_SIZES.secondary,

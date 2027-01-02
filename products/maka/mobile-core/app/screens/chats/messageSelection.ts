@@ -19,7 +19,7 @@
 
 import { cleanup, Clipboard, computed, effect, signal } from 'nsh';
 import { userMessagePreview } from '../../../../../../plugins/shared/userMessagePreview';
-import { selectOrderedExportables } from '../../../../workbench/app/messageExportSelectionCore';
+import { selectOrderedExportables } from '../../../../../../plugins/shared/messageExportSelectionCore';
 import { tr } from '../../locale';
 import { historyAddressKey, isCompleteHistoryRow, type HistoryRow } from '../../state/chat';
 import { showToast } from '../../state/hostPool';

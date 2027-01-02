@@ -24,7 +24,7 @@ import {
   findUnansweredQuestionStep,
   isQuestionAnswerReady,
   nextQuestionStep,
-} from '../app/interactionQuestion.ts';
+} from '../../../../plugins/agent/conversations/ui/interactionQuestion.ts';
 
 test('clampQuestionStep bounds indices across empty, single, and multi-question lists', () => {
   assert.equal(clampQuestionStep(0, 0), 0);

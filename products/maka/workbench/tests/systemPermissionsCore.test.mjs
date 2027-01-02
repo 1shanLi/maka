@@ -25,7 +25,7 @@ import {
   parseAutoCopyAppPathPreference,
   permissionBundlePath,
   revealFromLauncher,
-} from '../app/systemPermissionsCore.ts';
+} from '../../../../plugins/shared/systemPermissionsCore.ts';
 
 const denied = { kind: 'failed', permissionDenied: true };
 const mac = { os: 'macos', idiom: 'desktop' };

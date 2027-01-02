@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import type { Selection } from '../../../../../plugins/agent/composer/ui/composerCompletionSyntax';
+import type { Selection } from '../../../../../plugins/shared/composerCompletionSyntax';
 import type { ServiceMethods } from '../bridge';
 
 export type Preferences = ServiceMethods['settings']['assistantPreferences']['output'];

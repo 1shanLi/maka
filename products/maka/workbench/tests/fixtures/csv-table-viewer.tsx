@@ -21,12 +21,15 @@ import { createHash } from 'crypto';
 import type { CapturedFile } from 'maka/host';
 import { cleanup, mount, signal, Text, View } from 'nsh';
 import { formatMessage } from '../../../../../packages/plugin-sdk/src/index.js';
-import { createCurrentFile, CurrentFile } from '../../app/CurrentFile';
-import type { Host } from '../../app/host';
-import { registerWorkbenchLocaleRuntime } from '../../app/locale';
-import { createResources } from '../../app/stage/resources';
-import { createStringLineSource } from '../../app/viewers/csvParser';
-import type { WorkspaceFileAnchor } from '../../app/workspaceFileState';
+import {
+  createCurrentFile,
+  CurrentFile,
+} from '../../../../../plugins/workspace/workspace-files/ui/CurrentFile';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { registerWorkbenchLocaleRuntime } from '../../../../../plugins/shared/ui/locale';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
+import { createStringLineSource } from '../../../../../plugins/workspace/workspace-files/ui/viewers/csvParser';
+import type { WorkspaceFileAnchor } from '../../../../../plugins/workspace/workspace-files/ui/workspaceFileState';
 import en from '../../locales/en.json' with { type: 'json' };
 
 const messages = en as Record<string, string>;

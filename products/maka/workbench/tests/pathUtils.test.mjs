@@ -19,9 +19,9 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { workspaceLabel } from '../app/automationsCore.ts';
-import { pathBasename, splitPathSegments } from '../app/pathUtils.ts';
-import { workspaceDifferenceLabel } from '../app/sessionFamilyState.ts';
+import { workspaceLabel } from '../../../../plugins/shared/ui/automationsCore.ts';
+import { pathBasename, splitPathSegments } from '../../../../plugins/shared/pathUtils.ts';
+import { workspaceDifferenceLabel } from '../../../../plugins/agent/conversations/ui/sessionFamilyState.ts';
 
 test('splitPathSegments splits POSIX, Windows drive, UNC, and mixed separators', () => {
   assert.deepEqual(splitPathSegments('/Users/alice/maka/'), ['Users', 'alice', 'maka']);

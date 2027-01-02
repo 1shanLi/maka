@@ -22,13 +22,13 @@ import test from 'node:test';
 import {
   completionToken,
   referenceEdit,
-} from '../../../../plugins/agent/composer/ui/composerCompletionSyntax.ts';
+} from '../../../../plugins/shared/composerCompletionSyntax.ts';
 import {
   promptHistoryDirections,
   stepPromptHistory,
   touchPromptHistoryCursor,
-} from '../../workbench/app/promptHistory.ts';
-import { formatInlineMention, roomMentionAt } from '../../workbench/app/roomMessage.ts';
+} from '../../../../plugins/shared/promptHistory.ts';
+import { formatInlineMention, roomMentionAt } from '../../../../plugins/shared/ui/roomMessage.ts';
 import { userMessagePreview } from '../../../../plugins/shared/userMessagePreview.ts';
 import { roomAddress } from '../app/state/roomDraft.ts';
 import {

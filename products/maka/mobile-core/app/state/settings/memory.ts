@@ -18,7 +18,10 @@
  */
 
 import type { ServiceMethods } from '../../../../../../packages/plugin-sdk/src/generated/methods';
-import { formatExpiryDate, parseExpiryDate } from '../../../../workbench/app/memorySettingsCore.ts';
+import {
+  formatExpiryDate,
+  parseExpiryDate,
+} from '../../../../../../plugins/shared/memorySettingsCore.ts';
 
 type Agent = ServiceMethods['agent'];
 export type MemoryPage = Agent['memories']['output'];

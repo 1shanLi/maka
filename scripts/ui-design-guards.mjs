@@ -58,92 +58,6 @@ const MAKA_UI_BASE_WRAPPERS = new Map([
 /** Authoritative token files allowed to define raw cubic-bezier(...) curves. */
 const MOTION_TOKEN_FILES = new Set(['packages/maka-ui/src/tokens/theme.ts']);
 
-/**
- * File-level ratchet for plugins/** and mobile-core/app/** files still importing workbench/app/*.
- * Shrink-only: adding a new file fails CI; removing an import requires deleting the entry here.
- */
-export const WORKBENCH_APP_IMPORT_RATCHET = new Set([
-  'plugins/agent/composer/ui/Composer.tsx',
-  'plugins/agent/composer/ui/DraftQuotes.tsx',
-  'plugins/agent/conversations/ui/Conversation.tsx',
-  'plugins/agent/conversations/ui/ForwardMessagesDialog.tsx',
-  'plugins/agent/conversations/ui/RoomView.tsx',
-  'plugins/agent/conversations/ui/SessionSurface.tsx',
-  'plugins/agent/conversations/ui/index.tsx',
-  'plugins/application/dictation/ui.tsx',
-  'plugins/application/notes/ui/blocks/MermaidBlockView.tsx',
-  'plugins/application/notes/ui/blocks/SpecBlockView.tsx',
-  'plugins/application/quick-qa/ui/panel.tsx',
-  'plugins/settings/settings/ui.tsx',
-  'plugins/workspace/workspace-files/ui/index.tsx',
-  'products/maka/mobile-core/app/screens/AutomationEditor.tsx',
-  'products/maka/mobile-core/app/screens/AutomationsScreen.tsx',
-  'products/maka/mobile-core/app/screens/chats/BakaAvatar.tsx',
-  'products/maka/mobile-core/app/screens/chats/BakaPrompts.tsx',
-  'products/maka/mobile-core/app/screens/chats/ChatDetails.tsx',
-  'products/maka/mobile-core/app/screens/chats/ChatQuotes.tsx',
-  'products/maka/mobile-core/app/screens/chats/ChatScreen.tsx',
-  'products/maka/mobile-core/app/screens/chats/ComposerSuggestions.tsx',
-  'products/maka/mobile-core/app/screens/chats/JoinedRoomScreen.tsx',
-  'products/maka/mobile-core/app/screens/chats/PredictionRow.tsx',
-  'products/maka/mobile-core/app/screens/chats/RoomInfoSheet.tsx',
-  'products/maka/mobile-core/app/screens/chats/RoomMessage.tsx',
-  'products/maka/mobile-core/app/screens/chats/RoomSpaceStage.tsx',
-  'products/maka/mobile-core/app/screens/chats/SwipeReply.tsx',
-  'products/maka/mobile-core/app/screens/chats/bakaActivity.ts',
-  'products/maka/mobile-core/app/screens/chats/chatPreview.ts',
-  'products/maka/mobile-core/app/screens/chats/chatUsage.ts',
-  'products/maka/mobile-core/app/screens/chats/composerCandidates.ts',
-  'products/maka/mobile-core/app/screens/chats/inlineCitations.ts',
-  'products/maka/mobile-core/app/screens/chats/messageSelection.ts',
-  'products/maka/mobile-core/app/screens/chats/roomSpaceLayout.ts',
-  'products/maka/mobile-core/app/screens/settings/MemorySettingsScreen.tsx',
-  'products/maka/mobile-core/app/screens/settings/PromptTemplatesSettingsScreen.tsx',
-  'products/maka/mobile-core/app/screens/settings/RolesSettingsScreen.tsx',
-  'products/maka/mobile-core/app/spec/SpecView.tsx',
-  'products/maka/mobile-core/app/spec/charts.tsx',
-  'products/maka/mobile-core/app/spec/data.tsx',
-  'products/maka/mobile-core/app/spec/forms.tsx',
-  'products/maka/mobile-core/app/spec/overlays.tsx',
-  'products/maka/mobile-core/app/state/bakaChoices.ts',
-  'products/maka/mobile-core/app/state/chatProjects.ts',
-  'products/maka/mobile-core/app/state/historyTurns.ts',
-  'products/maka/mobile-core/app/state/modelSelection.ts',
-  'products/maka/mobile-core/app/state/replyAttachment.ts',
-  'products/maka/mobile-core/app/state/roomAvatar.ts',
-  'products/maka/mobile-core/app/state/roomDraft.ts',
-  'products/maka/mobile-core/app/state/roomVisit.ts',
-  'products/maka/mobile-core/app/state/sessionCatalogCore.ts',
-  'products/maka/mobile-core/app/state/settings/memory.ts',
-  'products/maka/mobile-core/app/state/settings/promptTemplates.ts',
-  'products/maka/mobile-core/app/ui/BakaChoiceCard.tsx',
-  'products/maka/mobile-core/app/ui/ThinkingMark.tsx',
-]);
-
-/**
- * Per-file symbol ratchet for workbench/app/** importing bare nsh/base controls.
- * plugins/**, products/maka/web-nsh/**, products/maka/mobile-core/app/**, and non-wrapper packages/maka-ui/src/** are zero-baseline hard blocks.
- */
-export const NSH_BASE_CONTROL_RATCHET = {};
-
-/**
- * Per-file count ratchet for hardcoded fontSize < 12 numeric literals.
- * packages/maka-ui/src/**, products/maka/web-nsh/**, and products/maka/mobile-core/app/** are zero-baseline hard blocks.
- */
-export const SMALL_FONT_SIZE_RATCHET = {};
-
-/**
- * Per-file count ratchet for business-layer withAlpha(*.text, 0.0x) flat grey washes.
- * Prefer semantic Surface tiers / well / tile recipes instead of translucent ink washes.
- */
-export const FLAT_TEXT_ALPHA_RATCHET = {};
-
-/**
- * Per-file count ratchet for raw cubic-bezier(...) strings outside motion token files.
- * packages/maka-ui/src/** (outside tokens/theme.ts), plugins/**, web-nsh/**, and mobile-core/app/** are zero-baseline hard blocks.
- */
-export const RAW_CUBIC_BEZIER_RATCHET = {};
-
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -199,17 +113,25 @@ function isSmallFontLiteral(expr) {
 function analyzeSourceFile(sf, relPath) {
   const fileDir = dirname(resolve('/', relPath));
   let hasWbImport = false;
+  let hasSharedToFeatureImport = false;
   const bareControls = new Set();
   const baseNamespaces = new Set();
   let smallFontCount = 0;
   let flatAlphaCount = 0;
   let cubicBezierCount = 0;
 
-  const checkWorkbenchSpecifier = (spec) => {
+  const checkBoundarySpecifier = (spec) => {
     if (!spec || !spec.startsWith('.')) return;
     const resolved = relative('/', resolve(fileDir, spec)).replace(/\\/gu, '/');
     if (resolved.startsWith('products/maka/workbench/app/')) {
       hasWbImport = true;
+    }
+    if (
+      relPath.startsWith('plugins/shared/') &&
+      resolved.startsWith('plugins/') &&
+      !resolved.startsWith('plugins/shared/')
+    ) {
+      hasSharedToFeatureImport = true;
     }
   };
 
@@ -239,7 +161,7 @@ function analyzeSourceFile(sf, relPath) {
           }
         }
       }
-      if (hasRuntimeBinding) checkWorkbenchSpecifier(spec);
+      if (hasRuntimeBinding) checkBoundarySpecifier(spec);
     } else if (
       is.isExportDeclaration(stmt) &&
       stmt.moduleSpecifier &&
@@ -260,7 +182,7 @@ function analyzeSourceFile(sf, relPath) {
           }
         }
       }
-      if (hasRuntimeExport) checkWorkbenchSpecifier(spec);
+      if (hasRuntimeExport) checkBoundarySpecifier(spec);
     }
   }
 
@@ -271,7 +193,7 @@ function analyzeSourceFile(sf, relPath) {
       node.arguments.length >= 1 &&
       isStringLiteralLike(node.arguments[0])
     ) {
-      checkWorkbenchSpecifier(node.arguments[0].text);
+      checkBoundarySpecifier(node.arguments[0].text);
     }
 
     if (baseNamespaces.size > 0) {
@@ -363,6 +285,7 @@ function analyzeSourceFile(sf, relPath) {
 
   return {
     hasWbImport,
+    hasSharedToFeatureImport,
     bareControls: [...bareControls].sort(),
     smallFontCount,
     flatAlphaCount,
@@ -393,6 +316,14 @@ export function hasWorkbenchAppImport(source, relPath, loader = 'tsx') {
   return analyzeSingleSource(source, relPath, loader).hasWbImport;
 }
 
+/**
+ * Returns true if source under plugins/shared/** imports or dynamically imports any specific
+ * feature plugin (plugins/<domain>/<plugin>/**), preventing plugin -> shared -> plugin cycles.
+ */
+export function hasSharedToFeaturePluginImport(source, relPath, loader = 'tsx') {
+  return analyzeSingleSource(source, relPath, loader).hasSharedToFeatureImport;
+}
+
 /** Returns sorted guarded bare control symbols imported or accessed from nsh/base (value imports only). */
 export function findBareNshBaseControls(source, loader = 'tsx') {
   return analyzeSingleSource(source, `input.${loader}`, loader).bareControls;
@@ -413,28 +344,15 @@ export function countRawCubicBezier(source, loader = 'tsx') {
   return analyzeSingleSource(source, `input.${loader}`, loader).cubicBezierCount;
 }
 
-export function runDesignGuards(repoRoot = root, options = {}) {
-  const checkStale = options.checkStale ?? true;
+export function runDesignGuards(repoRoot = root) {
   const violations = {
     workbenchAppImports: [],
+    sharedToFeaturePluginImports: [],
     nshBaseControls: [],
     smallFontSizes: [],
     flatTextAlpha: [],
     rawCubicBezier: [],
   };
-  const stale = {
-    workbenchAppImports: [],
-    nshBaseControls: [],
-    smallFontSizes: [],
-    flatTextAlpha: [],
-    rawCubicBezier: [],
-  };
-
-  const seenWorkbench = new Set();
-  const seenNshBase = new Map();
-  const seenSmallFont = new Map();
-  const seenFlatAlpha = new Map();
-  const seenCubicBezier = new Map();
 
   const api = new API();
   try {
@@ -452,68 +370,34 @@ export function runDesignGuards(repoRoot = root, options = {}) {
           retained.dispose?.();
         }
 
-        if (rel.startsWith('plugins/') || rel.startsWith('products/maka/mobile-core/app/')) {
-          if (analysis.hasWbImport) {
-            seenWorkbench.add(rel);
-            if (!WORKBENCH_APP_IMPORT_RATCHET.has(rel)) {
-              violations.workbenchAppImports.push(rel);
-            }
-          }
+        if (
+          (rel.startsWith('plugins/') || rel.startsWith('products/maka/mobile-core/app/')) &&
+          analysis.hasWbImport
+        ) {
+          violations.workbenchAppImports.push(rel);
+        }
+
+        if (rel.startsWith('plugins/shared/') && analysis.hasSharedToFeatureImport) {
+          violations.sharedToFeaturePluginImports.push(rel);
         }
 
         const bareControls = analysis.bareControls.filter(
           (sym) => !MAKA_UI_BASE_WRAPPERS.get(rel)?.has(sym),
         );
         if (bareControls.length > 0) {
-          seenNshBase.set(rel, bareControls);
-          const allowHardBlock =
-            rel.startsWith('plugins/') ||
-            rel.startsWith('products/maka/web-nsh/') ||
-            rel.startsWith('products/maka/mobile-core/app/') ||
-            rel.startsWith('packages/maka-ui/src/');
-          const allowedSyms = allowHardBlock ? [] : (NSH_BASE_CONTROL_RATCHET[rel] ?? []);
-          const extra = bareControls.filter((sym) => !allowedSyms.includes(sym));
-          if (extra.length > 0) {
-            violations.nshBaseControls.push(`${rel}: ${extra.join(', ')}`);
-          }
+          violations.nshBaseControls.push(`${rel}: ${bareControls.join(', ')}`);
         }
 
         if (analysis.smallFontCount > 0) {
-          seenSmallFont.set(rel, analysis.smallFontCount);
-          const maxAllowed =
-            rel.startsWith('packages/maka-ui/src/') ||
-            rel.startsWith('products/maka/mobile-core/app/')
-              ? 0
-              : (SMALL_FONT_SIZE_RATCHET[rel] ?? 0);
-          if (analysis.smallFontCount > maxAllowed) {
-            violations.smallFontSizes.push(
-              `${rel} (${analysis.smallFontCount} > baseline ${maxAllowed})`,
-            );
-          }
+          violations.smallFontSizes.push(`${rel} (${analysis.smallFontCount})`);
         }
 
         if (!rel.startsWith('packages/maka-ui/src/') && analysis.flatAlphaCount > 0) {
-          seenFlatAlpha.set(rel, analysis.flatAlphaCount);
-          const maxAllowed = FLAT_TEXT_ALPHA_RATCHET[rel] ?? 0;
-          if (analysis.flatAlphaCount > maxAllowed) {
-            violations.flatTextAlpha.push(
-              `${rel} (${analysis.flatAlphaCount} > baseline ${maxAllowed})`,
-            );
-          }
+          violations.flatTextAlpha.push(`${rel} (${analysis.flatAlphaCount})`);
         }
 
         if (!MOTION_TOKEN_FILES.has(rel) && analysis.cubicBezierCount > 0) {
-          seenCubicBezier.set(rel, analysis.cubicBezierCount);
-          const maxAllowed =
-            rel.startsWith('packages/maka-ui/src/') ||
-            rel.startsWith('products/maka/mobile-core/app/')
-              ? 0
-              : (RAW_CUBIC_BEZIER_RATCHET[rel] ?? 0);
-          if (analysis.cubicBezierCount > maxAllowed) {
-            violations.rawCubicBezier.push(
-              `${rel} (${analysis.cubicBezierCount} > baseline ${maxAllowed})`,
-            );
-          }
+          violations.rawCubicBezier.push(`${rel} (${analysis.cubicBezierCount})`);
         }
       }
     }
@@ -521,77 +405,35 @@ export function runDesignGuards(repoRoot = root, options = {}) {
     api.close();
   }
 
-  if (checkStale) {
-    for (const rel of WORKBENCH_APP_IMPORT_RATCHET) {
-      if (!seenWorkbench.has(rel)) stale.workbenchAppImports.push(rel);
-    }
-    for (const [rel, expectedSyms] of Object.entries(NSH_BASE_CONTROL_RATCHET)) {
-      const actual = seenNshBase.get(rel) ?? [];
-      const removed = expectedSyms.filter((sym) => !actual.includes(sym));
-      if (removed.length > 0) stale.nshBaseControls.push(`${rel}: ${removed.join(', ')}`);
-    }
-    for (const [rel, maxAllowed] of Object.entries(SMALL_FONT_SIZE_RATCHET)) {
-      const actual = seenSmallFont.get(rel) ?? 0;
-      if (actual < maxAllowed) {
-        stale.smallFontSizes.push(`${rel} (${actual} < baseline ${maxAllowed})`);
-      }
-    }
-    for (const [rel, maxAllowed] of Object.entries(FLAT_TEXT_ALPHA_RATCHET)) {
-      const actual = seenFlatAlpha.get(rel) ?? 0;
-      if (actual < maxAllowed) {
-        stale.flatTextAlpha.push(`${rel} (${actual} < baseline ${maxAllowed})`);
-      }
-    }
-    for (const [rel, maxAllowed] of Object.entries(RAW_CUBIC_BEZIER_RATCHET)) {
-      const actual = seenCubicBezier.get(rel) ?? 0;
-      if (actual < maxAllowed) {
-        stale.rawCubicBezier.push(`${rel} (${actual} < baseline ${maxAllowed})`);
-      }
-    }
-  }
-
-  return { violations, stale };
+  return { violations };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { violations, stale } = runDesignGuards();
+  const { violations } = runDesignGuards();
   const sections = [
     [
-      'New plugins/** or mobile-core/app/** imports from products/maka/workbench/app/* are forbidden (use @maka-agent/ui or @maka-agent/plugin-sdk):',
+      'plugins/** and mobile-core/app/** imports from products/maka/workbench/app/* are forbidden (use @maka-agent/ui, @maka-agent/plugin-sdk, or plugins/shared/*):',
       violations.workbenchAppImports,
+    ],
+    [
+      'plugins/shared/** imports from specific feature plugins (plugins/<domain>/<plugin>/*) are forbidden (keep plugins/shared strictly acyclic):',
+      violations.sharedToFeaturePluginImports,
     ],
     [
       'Direct nsh/base control imports (Dialog/Switch/Select/Tabs/Tooltip/Popover/Menu) are forbidden (import from @maka-agent/ui):',
       violations.nshBaseControls,
     ],
     [
-      'New hardcoded fontSize < 12 literals are forbidden (use theme.typography.fontSizes / FONT_SIZES):',
+      'Hardcoded fontSize < 12 literals are forbidden (use theme.typography.fontSizes / FONT_SIZES):',
       violations.smallFontSizes,
     ],
     [
-      'New business-layer withAlpha(*.text, 0.0x) flat grey washes are forbidden (use Surface well/tile or theme.states):',
+      'Business-layer withAlpha(*.text, 0.0x) flat grey washes are forbidden (use Surface well/tile or theme.states):',
       violations.flatTextAlpha,
     ],
     [
-      'New raw cubic-bezier(...) curves outside motion token files are forbidden (use MOTION_TOKENS / MOTION_TW):',
+      'Raw cubic-bezier(...) curves outside motion token files are forbidden (use MOTION_TOKENS / MOTION_TW):',
       violations.rawCubicBezier,
-    ],
-    [
-      'Stale WORKBENCH_APP_IMPORT_RATCHET entries (remove to tighten ratchet):',
-      stale.workbenchAppImports,
-    ],
-    ['Stale NSH_BASE_CONTROL_RATCHET entries (remove to tighten ratchet):', stale.nshBaseControls],
-    [
-      'Stale SMALL_FONT_SIZE_RATCHET entries (lower count or remove to tighten ratchet):',
-      stale.smallFontSizes,
-    ],
-    [
-      'Stale FLAT_TEXT_ALPHA_RATCHET entries (lower count or remove to tighten ratchet):',
-      stale.flatTextAlpha,
-    ],
-    [
-      'Stale RAW_CUBIC_BEZIER_RATCHET entries (lower count or remove to tighten ratchet):',
-      stale.rawCubicBezier,
     ],
   ];
 

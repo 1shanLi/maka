@@ -28,13 +28,12 @@ import {
   shouldApplyAuthoritativeSession,
   updateMountedCatalogStatus,
 } from '../catalogStatus';
-import type { Host } from './host';
+import type { Host, Output } from './host';
 import { workForRoot } from './bakaWorkbench';
 import { hiddenBakaWorker } from '../sessionNesting';
-import type {
-  SessionGroup,
-  SessionGroupsView,
-} from '../../../products/maka/workbench/app/sessionGroups';
+
+export type SessionGroup = Output<'agent', 'sessionGroups'>['groups'][number];
+export type SessionGroupsView = Output<'agent', 'sessionGroups'>;
 import type {
   AgentSessionListScope,
   AgentSessionFilter,

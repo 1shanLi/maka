@@ -20,10 +20,10 @@
 import { host as shell, mount, signal, Text, View } from 'nsh';
 import { Window } from 'nsh/desktop';
 import type { AgentSession } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Host } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { CHAT_PACKAGE } from '../../app/roomSpacesCore';
-import { createRoomWorkspace } from '../../app/RoomWorkspace';
+import { CHAT_PACKAGE } from '../../../../../plugins/shared/ui/roomSpacesCore';
+import { createRoomWorkspace } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
 
 const ROOM_ID = 'room-offpage';
 const MEMBER_ID = 'agent-member-1';

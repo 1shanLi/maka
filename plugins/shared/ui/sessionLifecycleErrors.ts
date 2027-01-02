@@ -22,7 +22,7 @@ import type {
   AgentForkResult,
   AgentSession,
 } from '../../../packages/plugin-sdk/src/index.js';
-import type { Control } from '../../agent/conversations/ui/Conversation';
+export type Control = (method: string, input: any) => Promise<any>;
 import type { MessageKey } from './locale';
 import { UiError } from './text-value.ts';
 

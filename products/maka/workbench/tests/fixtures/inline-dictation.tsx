@@ -19,7 +19,10 @@
 
 import { mount, signal, View, Text } from 'nsh';
 import { Button } from 'nsh/base';
-import { attachDictation, DictationBar } from '../../app/InlineDictation';
+import {
+  attachDictation,
+  DictationBar,
+} from '../../../../../plugins/agent/composer/ui/InlineDictation';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 mount(() => {
@@ -44,7 +47,7 @@ mount(() => {
             draft.set(draft().slice(0, change.start) + change.text + draft().slice(change.end));
             return true;
           },
-        }) as import('../../app/ComposerEditor').ComposerEditor,
+        }) as import('../../../../../plugins/shared/ui/ComposerEditor').ComposerEditor,
       error: (reason) => {
         throw new Error(String(reason));
       },

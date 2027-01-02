@@ -30,7 +30,7 @@ import {
   untracked,
   View,
 } from 'nsh';
-import { STREAM_TOKENS } from '../../../../workbench/app/streamPacing';
+import { STREAM_TOKENS } from '../../../../../../plugins/shared/streamPacing';
 import {
   createPredictionController,
   predictionTrigger,

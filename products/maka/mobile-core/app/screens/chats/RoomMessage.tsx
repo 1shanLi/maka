@@ -32,7 +32,7 @@ import {
   roomSeatId,
   roomOwnerLabel,
   visibleRoomMessageMentions,
-} from '../../../../workbench/app/roomMessage';
+} from '../../../../../../plugins/shared/ui/roomMessage';
 import type { AgentRoomMessage } from '../../bridge';
 import { tr } from '../../locale';
 import { cachedRoomAvatarUrl, loadRoomAvatarUrl } from '../../state/roomAvatar';

@@ -22,7 +22,7 @@ import test from 'node:test';
 import {
   collapseNotificationPreview,
   formatNotificationPreview,
-} from '../app/notificationPreview.ts';
+} from '../../../../plugins/agent/conversations/ui/notificationPreview.ts';
 
 test('formatNotificationPreview strips complete and truncated Markdown syntax', () => {
   assert.equal(

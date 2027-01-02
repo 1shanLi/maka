@@ -23,14 +23,20 @@ import type {
   AgentRoomMember,
   AgentSession,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { Host } from '../../app/host';
-import { HostProvider } from '../../app/host';
-import { immutableAsset } from '../../app/immutableAsset';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { HostProvider } from '../../../../../plugins/shared/ui/host';
+import { immutableAsset } from '../../../../../plugins/shared/ui/immutableAsset';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { RoomComposer, type RoomComposerHandle } from '../../app/RoomComposer';
-import { RoomInspectorPane, RoomMembersModal } from '../../app/RoomPanels';
-import { RoomTimeline } from '../../app/RoomWorkspace';
-import { CHAT_PACKAGE } from '../../app/roomSpacesCore';
+import {
+  RoomComposer,
+  type RoomComposerHandle,
+} from '../../../../../plugins/agent/conversations/ui/RoomComposer';
+import {
+  RoomInspectorPane,
+  RoomMembersModal,
+} from '../../../../../plugins/agent/conversations/ui/RoomPanels';
+import { RoomTimeline } from '../../../../../plugins/agent/conversations/ui/RoomWorkspace';
+import { CHAT_PACKAGE } from '../../../../../plugins/shared/ui/roomSpacesCore';
 
 const REMOTE_ROOT = 'b'.repeat(64);
 const HOME_ROOT = 'c'.repeat(64);

@@ -18,7 +18,7 @@
  */
 
 import type { AgentSendResult, Receipt } from '../../../../../packages/plugin-sdk/src/index.js';
-import type { SendOperation } from '../host';
+import type { SendOperation } from '../../../../../plugins/shared/ui/host';
 
 type Draft = { revision: number; text: string };
 export type Pending = { kind: 'pending'; id: string; text: string };

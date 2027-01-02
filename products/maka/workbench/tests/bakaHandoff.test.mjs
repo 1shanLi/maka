@@ -29,9 +29,12 @@ import {
   nextBakaReadTarget,
   shouldAcknowledgeBakaReply,
   replyToBakaMessage,
-} from '../app/bakaTranscriptCore.ts';
-import { exportMessageFromBakaMessage } from '../app/messageExport.ts';
-import { isBakaMessageExportable, recentBakaReply } from '../app/messageExportSelectionCore.ts';
+} from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
+import { exportMessageFromBakaMessage } from '../../../../plugins/shared/messageExport.ts';
+import {
+  isBakaMessageExportable,
+  recentBakaReply,
+} from '../../../../plugins/shared/messageExportSelectionCore.ts';
 
 const card = {
   sequence: 1,

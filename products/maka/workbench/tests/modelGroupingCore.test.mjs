@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupModelChoices, sourceGroupKey } from '../app/modelGroupingCore.ts';
+import { groupModelChoices, sourceGroupKey } from '../../../../plugins/shared/modelGroupingCore.ts';
 
 const modelChoice = (connectionId, modelId, sourceName, label, remote = {}) => ({
   label,

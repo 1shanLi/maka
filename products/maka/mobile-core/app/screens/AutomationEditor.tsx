@@ -51,11 +51,11 @@ import {
   validateAndBuildInput,
   validateAndBuildRoomInput,
   type EditorDraft,
-} from '../../../workbench/app/automationsCore';
+} from '../../../../../plugins/shared/ui/automationsCore';
 import {
   extractRoomMentionIdsForDelivery,
   stripInlineMention,
-} from '../../../workbench/app/roomMessage';
+} from '../../../../../plugins/shared/ui/roomMessage';
 import { activeHostInfo } from '../state/hostPool';
 import { hostMutate, hostQuery } from '../bridge';
 import { currentLocale, currentTimeZone, tr } from '../locale';

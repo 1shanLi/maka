@@ -18,7 +18,7 @@
  */
 
 import type { TextViewDocument } from 'nsh/base';
-import { citationOffsets } from '../../../../workbench/app/citationOffsets.ts';
+import { citationOffsets } from '../../../../../../plugins/shared/citationOffsets.ts';
 import type { HistoryRow } from '../../state/chat';
 import { projectInlines } from './bodyExport.ts';
 

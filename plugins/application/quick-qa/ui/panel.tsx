@@ -17,18 +17,179 @@
  * under the License.
  */
 
-import { cleanup, keymap, List, openUrl, signal, Text, View, type ListRef } from 'nsh';
-import { IconButton, Menu, MenuItem, useResolvedTheme } from '@maka-agent/ui';
+import {
+  cleanup,
+  computed,
+  keymap,
+  List,
+  openUrl,
+  platform,
+  signal,
+  Text,
+  View,
+  type ListRef,
+} from 'nsh';
+import {
+  FONT_SIZES,
+  IconButton,
+  Menu,
+  MenuItem,
+  resolveThemeNominalRadius,
+  Tooltip,
+  useResolvedTheme,
+} from '@maka-agent/ui';
+import { isHistoryRowExportable } from '../../../shared/messageExportSelectionCore';
+import { isValidMessageTimestamp } from '../../../shared/messageTimeCore';
+import { previewQuickQaQuote } from '../../../shared/quickQaSelection';
 import { BakaWorking } from '../../../shared/ui/BakaWorking';
 import { InlineCallout } from '../../../shared/ui/FeedbackKit';
 import type { Row } from '../../../shared/ui/history';
-
+import { useHost } from '../../../shared/ui/host';
+import { messageDateTime, messageTime } from '../../../shared/ui/localDayClock';
 import { tr } from '../../../shared/ui/locale';
-import { MessageRow } from '../../../../products/maka/workbench/app/MessageRow';
-import { previewQuickQaQuote } from '../../../shared/quickQaSelection';
 import { CompactInputBar, compactTranscriptSize } from '../../../shared/ui/QuickBar';
+import {
+  compactCopyInset,
+  CompactReplyFooter,
+  LocalMessageCopy,
+} from '../../../shared/ui/CompactReplyFooter';
+import { MarkdownBody } from '../../../shared/ui/MarkdownBody';
+import {
+  createMessageExporter,
+  isMessageExportSupported,
+  MessageExportButton,
+  resolveHistoryExportMessages,
+} from '../../../shared/ui/MessageExportMenu';
+import { MessageQuotes } from '../../../shared/ui/MessageQuotes';
+import { replyMetrics } from '../../../shared/ui/replyDetails';
+import { UserMessageBody } from '../../../shared/ui/UserMessageBody';
 
 import type { createQuickQuestion } from './store';
+
+export function QuickReplyRow(props: {
+  item: () => Row;
+  sessionId: string;
+  openLink(target: string): Promise<void>;
+}) {
+  const host = useHost();
+  const theme = () => useResolvedTheme();
+  const row = props.item;
+  const user = () => row().role === 'user';
+  const expanded = signal(false);
+  const canExport = () =>
+    isMessageExportSupported() && isHistoryRowExportable(row(), { allowAssistant: true });
+  const exporter = createMessageExporter((current) =>
+    resolveHistoryExportMessages(host, row(), {
+      sessionId: props.sessionId,
+      ownerKey: row().key,
+      through: 0,
+      current,
+    }),
+  );
+  const timestamp = computed(() => {
+    const value = row().timestamp;
+    return isValidMessageTimestamp(value) ? messageTime(value) : '';
+  });
+  const timestampTooltip = () => {
+    const value = row().timestamp;
+    return isValidMessageTimestamp(value) ? messageDateTime(value) : undefined;
+  };
+  return (
+    <View style={{ paddingVertical: 6, width: '100%', minWidth: 0 }}>
+      <If
+        when={user()}
+        else={
+          <View style={{ width: '100%', minWidth: 0, gap: 6 }}>
+            <MarkdownBody
+              row={row}
+              sourceId={row().key}
+              sessionId={props.sessionId}
+              userScroll={() => {}}
+              openLink={props.openLink}
+            />
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                marginLeft: platform.idiom === 'terminal' ? 0 : compactCopyInset,
+              }}
+            >
+              <CompactReplyFooter
+                at={row().timestamp}
+                metrics={() => replyMetrics(row())}
+                copy={<LocalMessageCopy text={() => row().text} />}
+                extra={
+                  <If when={canExport()}>
+                    <MessageExportButton compact exporter={exporter} />
+                  </If>
+                }
+              />
+            </View>
+          </View>
+        }
+      >
+        <View style={{ alignItems: 'flex-end', width: '100%', minWidth: 0, gap: 4 }}>
+          <View
+            style={{
+              maxWidth: '88%',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: resolveThemeNominalRadius(theme(), 12),
+              borderWidth: theme().geometry.lineWidth,
+              borderColor: theme().colors.lineSoft,
+              backgroundColor: theme().terminal
+                ? theme().surfaces.group.background
+                : theme().colors.surface,
+              gap: 6,
+            }}
+          >
+            <MessageQuotes quotes={() => row().quotes ?? []} />
+            <UserMessageBody text={() => row().text} expanded={expanded}>
+              <Text
+                style={[
+                  {
+                    color: theme().colors.text,
+                    fontSize: FONT_SIZES.body,
+                    lineHeight: theme().terminal ? 18 : 22,
+                  },
+                  { userSelect: 'text' },
+                ]}
+              >
+                {row().text}
+              </Text>
+            </UserMessageBody>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 2,
+            }}
+          >
+            <If when={timestamp()}>
+              <Text
+                tooltip={<Tooltip content={timestampTooltip()} />}
+                style={{
+                  color: theme().colors.muted,
+                  fontSize: FONT_SIZES.caption,
+                  lineHeight: 16,
+                  paddingRight: 4,
+                }}
+              >
+                {timestamp()}
+              </Text>
+            </If>
+            <LocalMessageCopy user text={() => row().text} />
+            <If when={canExport()}>
+              <MessageExportButton compact exporter={exporter} />
+            </If>
+          </View>
+        </View>
+      </If>
+    </View>
+  );
+}
 
 export function QuickQuestionPanel(props: {
   question: ReturnType<typeof createQuickQuestion>;
@@ -188,16 +349,9 @@ export function QuickQuestionPanel(props: {
               <View
                 onLayout={({ bounds }) => transcriptSize.measure(row().key, bounds.size.height)}
               >
-                <MessageRow
+                <QuickReplyRow
                   item={row}
-                  ownerKey={() => row().key}
-                  compactChat
-                  localQuickReply
                   sessionId={question.thread()?.id ?? ''}
-                  through={() => 0}
-                  previewImage={() => {}}
-                  toolMaxHeight={() => 400}
-                  userScroll={() => {}}
                   openLink={async (target) => {
                     if (/^https?:\/\//i.test(target)) await openUrl(target);
                   }}

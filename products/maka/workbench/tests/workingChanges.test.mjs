@@ -18,7 +18,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { workingFileEntries } from '../app/workingChanges.ts';
+import { workingFileEntries } from '../../../../plugins/workspace/workspace-files/ui/workingChanges.ts';
 
 const path = (name) => ({ bytesBase64: Buffer.from(name).toString('base64') });
 const entry = (area, name, digest) => ({ area, path: path(name), kind: 'modified', digest });

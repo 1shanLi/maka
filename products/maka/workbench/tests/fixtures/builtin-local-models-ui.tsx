@@ -18,19 +18,22 @@
  */
 
 import { mount, signal, Text, View } from 'nsh';
-import { ConnectionSettings } from '../../app/ConnectionSettings';
-import { createModelSettings } from '../../app/settings';
+import { ConnectionSettings } from '../../../../../plugins/settings/settings/ui/ConnectionSettings';
+import { createModelSettings } from '../../../../../plugins/shared/ui/settings';
 import {
   BUILTIN_LOCAL_PROVIDER_NAME,
   BUILTIN_LOCAL_PROVIDER_PACKAGE_ID,
   QWEN3_0_6B_Q4KM_ASSET_ID,
   QWEN3_1_7B_Q4KM_ASSET_ID,
   QWEN3_4B_Q4KM_ASSET_ID,
-} from '../../app/builtinLocalModelsCore';
-import { createVoiceAssetsController } from '../../app/dictationSettingsCore';
-import { createSettingsOperations, settingsValue } from '../../app/settingsOperations';
+} from '../../../../../plugins/shared/ui/builtinLocalModelsCore';
+import { createVoiceAssetsController } from '../../../../../plugins/shared/ui/dictationSettingsCore';
+import {
+  createSettingsOperations,
+  settingsValue,
+} from '../../../../../plugins/shared/ui/settingsOperations';
 import { FONT_SIZES, useResolvedTheme } from '@maka-agent/ui';
-import type { Host } from '../../app/host';
+import type { Host } from '../../../../../plugins/shared/ui/host';
 
 function okReply(result: unknown) {
   return {

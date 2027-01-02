@@ -19,19 +19,22 @@
 
 import { MakaUiProvider, useResolvedTheme } from '@maka-agent/ui';
 import { mount, signal, Text, View } from 'nsh';
-import { DesktopCapsule, desktopGlass } from '../../app/BakaCapsule';
-import { realtime } from '../../app/bakaRealtime';
-import { dictationPreferences } from '../../app/dictationPreferences';
-import type { BakaWorkbench } from '../../app/bakaWorkbench';
+import {
+  DesktopCapsule,
+  desktopGlass,
+} from '../../../../../plugins/agent/conversations/ui/BakaCapsule';
+import { realtime } from '../../../../../plugins/shared/ui/bakaRealtime';
+import { dictationPreferences } from '../../../../../plugins/shared/ui/dictationPreferences';
+import type { BakaWorkbench } from '../../../../../plugins/shared/ui/bakaWorkbench';
 import {
   glassInset,
   glassRadius,
   headerHeight,
-} from '../../app/floating/FloatingOverlayController';
+} from '../../../../../plugins/shared/ui/floating/FloatingOverlayController';
 import { RelayBar } from '../../app/floating/RelayBar';
 import { createRelayInput, type Editor } from '../../app/floating/voiceRelay';
-import { createHost, HostProvider, uiHost } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { createHost, HostProvider, uiHost } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
 

@@ -38,7 +38,7 @@ import {
   toggleConnectionSelection,
   toggleModelSelection,
   toggleRuntimeSelection,
-} from '../app/modelShareCore.ts';
+} from '../../../../plugins/shared/ui/modelShareCore.ts';
 
 test('createShareDraft preselects connection when opened from a card and defaults external agents off', () => {
   const fromCard = createShareDraft('conn-openai', true);

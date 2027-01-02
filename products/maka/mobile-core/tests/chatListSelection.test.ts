@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupLogicalProjects } from '../../workbench/app/scopedRoots.ts';
+import { groupLogicalProjects } from '../../../../plugins/shared/ui/scopedRoots.ts';
 import {
   adjacentChat,
   adjacentChatKey,

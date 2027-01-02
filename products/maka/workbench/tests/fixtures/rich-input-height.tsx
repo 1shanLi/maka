@@ -19,7 +19,7 @@
 
 import { mount, signal, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
-import { RichInput } from '../../app/RichInput';
+import { RichInput } from '../../../../../plugins/shared/ui/RichInput';
 
 const SINGLE_LINE =
   'Follow [#Engineering Guidelines](maka://session/s_guide) and @AGENTS.md for this PR';

@@ -29,12 +29,12 @@ import {
 import { MirrorBrowser as Browser } from '../../../../plugins/shared/MirrorBrowser';
 import { formatCompactTime, type ServerUiTheme } from '../../../../plugins/shared/makaServer';
 import { Icon } from './Icon';
-import { tr } from './locale';
-import { MarkdownBody } from './MarkdownBody';
-import { InteractionAction } from './InteractionComposer';
-import { readMirror } from './rootClient';
-import type { RootInfo, ScopedSessionRef } from './scopedRoots';
-import { errorText, renderText } from './text';
+import { tr } from '../../../../plugins/shared/ui/locale';
+import { MarkdownBody } from '../../../../plugins/shared/ui/MarkdownBody';
+import { InteractionAction } from '../../../../plugins/agent/conversations/ui/InteractionComposer';
+import { readMirror } from '../../../../plugins/shared/ui/rootClient';
+import type { RootInfo, ScopedSessionRef } from '../../../../plugins/shared/ui/scopedRoots';
+import { errorText, renderText } from '../../../../plugins/shared/ui/text';
 
 function desktopServerTheme(): ServerUiTheme<JSX.Element> {
   const t = useResolvedTheme();

@@ -44,14 +44,14 @@ import {
   referenceEdit,
   validSelection,
   type Selection,
-} from '../../../../../../plugins/agent/composer/ui/composerCompletionSyntax';
-import { promptTemplateEdit } from '../../../../workbench/app/promptTemplatesCore';
+} from '../../../../../../plugins/shared/composerCompletionSyntax';
+import { promptTemplateEdit } from '../../../../../../plugins/shared/ui/promptTemplatesCore';
 import {
   promptHistoryDirections,
   stepPromptHistory,
   touchPromptHistoryCursor,
   type PromptHistoryCursor,
-} from '../../../../workbench/app/promptHistory';
+} from '../../../../../../plugins/shared/promptHistory';
 import {
   candidateSources,
   otherComputerSessions,

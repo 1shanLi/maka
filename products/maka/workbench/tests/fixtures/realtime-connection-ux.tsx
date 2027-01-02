@@ -20,12 +20,12 @@
 import { MakaUiProvider } from '@maka-agent/ui';
 import { cleanup, host as shell, mount, signal, Text, View } from 'nsh';
 import type { RealtimeBackendId } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
-import { ConnectionSettings } from '../../app/ConnectionSettings';
-import { createHost, HostProvider, uiHost } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { ConnectionSettings } from '../../../../../plugins/settings/settings/ui/ConnectionSettings';
+import { createHost, HostProvider, uiHost } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { createModelSettings } from '../../app/settings';
-import { createSettingsOperations } from '../../app/settingsOperations';
+import { createModelSettings } from '../../../../../plugins/shared/ui/settings';
+import { createSettingsOperations } from '../../../../../plugins/shared/ui/settingsOperations';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
 
 function Fixture() {

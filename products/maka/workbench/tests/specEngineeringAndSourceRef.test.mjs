@@ -20,7 +20,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildSpecCatalogPrompt, specComponentDefinitions } from '../app/spec/catalog.ts';
-import { resolveCodePalette, tokenizeCodeLine } from '../app/spec/codeHighlight.ts';
+import {
+  resolveCodePalette,
+  tokenizeCodeLine,
+} from '../../../../plugins/shared/ui/spec/codeHighlight.ts';
 import { join } from 'node:path';
 import { createPlan } from '../../../../scripts/ci/plan.mjs';
 import {
@@ -41,7 +44,7 @@ import {
   parseTraceSteps,
   resolveActiveFlowSelection,
   syncExternalFlowSelection,
-} from '../app/spec/engineeringCore.ts';
+} from '../../../../plugins/shared/spec/engineeringCore.ts';
 import {
   compositeOver,
   contrast,
@@ -49,7 +52,7 @@ import {
   resolveTheme,
   resolveWellSurfaceLevel,
 } from '../../../../packages/maka-ui/src/tokens/index.ts';
-import { SPEC_COMPONENT_NAMES } from '../app/spec/names.ts';
+import { SPEC_COMPONENT_NAMES } from '../../../../plugins/shared/spec/names.ts';
 import {
   basenameOfPath,
   buildSessionLinkTarget,
@@ -60,7 +63,7 @@ import {
   parseSpecSourceRef,
   toZeroBasedDiffAnchor,
   toZeroBasedFileAnchor,
-} from '../app/spec/sourceRefCore.ts';
+} from '../../../../plugins/shared/spec/sourceRefCore.ts';
 
 const ENGINEERING_PRIMITIVES = [
   'FlowDiagram',

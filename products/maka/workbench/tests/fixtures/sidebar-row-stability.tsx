@@ -41,12 +41,17 @@ import {
   type ResolvedTheme,
 } from '@maka-agent/ui';
 import type { UiToolkit } from '../../../../../packages/plugin-sdk/src/workbench.js';
-import { type Host, HostProvider } from '../../app/host';
-import type { Browsing, BrowserProject, BrowserScope, BrowserSession } from '../../app/browsing';
+import { type Host, HostProvider } from '../../../../../plugins/shared/ui/host';
+import type {
+  Browsing,
+  BrowserProject,
+  BrowserScope,
+  BrowserSession,
+} from '../../../../../plugins/shared/ui/browsing';
 import { Icon, isIconName } from '../../app/Icon';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { createSidebarPreferencesOwner } from '../../app/sidebarPreferences';
-import { WorkspaceBrowser } from '../../app/WorkspaceBrowser';
+import { createSidebarPreferencesOwner } from '../../../../../plugins/shared/ui/sidebarPreferences';
+import { WorkspaceBrowser } from '../../../../../plugins/agent/conversations/ui/WorkspaceBrowser';
 
 type SidebarThemeMode = 'light' | 'dark' | 'paper-mixed';
 

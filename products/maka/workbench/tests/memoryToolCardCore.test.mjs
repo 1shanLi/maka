@@ -28,13 +28,13 @@ import {
   parseManageMemoryResult,
   previewMemoryLine,
   shortMemoryId,
-} from '../app/memoryToolCardCore.ts';
+} from '../../../../plugins/shared/memoryToolCardCore.ts';
 import {
   buildRecallArguments,
   buildRecallMaterialArguments,
   buildRecallMoreArguments,
   buildRecallResult,
-} from '../app/recallToolCore.ts';
+} from '../../../../plugins/shared/recallToolCore.ts';
 
 const labels = {
   add: 'Add memory',

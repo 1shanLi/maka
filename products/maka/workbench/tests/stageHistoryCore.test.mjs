@@ -23,7 +23,7 @@ import {
   appendNavStep,
   navStepForSelectedTab,
   pullRequestIdentity,
-} from '../app/stage/stageHistoryCore.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/stage/stageHistoryCore.ts';
 
 const pathKey = (path) => String(path);
 

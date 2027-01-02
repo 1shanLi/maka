@@ -17,8 +17,8 @@
  * under the License.
  */
 
-import { isInternalControlOrigin } from '../../../../workbench/app/history.ts';
-import { thinkingSummary } from '../../../../workbench/app/thinkingSummary.ts';
+import { isInternalControlOrigin } from '../../../../../../plugins/shared/ui/history.ts';
+import { thinkingSummary } from '../../../../../../plugins/shared/thinkingSummary.ts';
 import type { AgentObservation } from '../../bridge';
 import type { MessageKey } from '../../locale';
 import type { HistoryRow } from '../../state/chat';

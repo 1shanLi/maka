@@ -32,7 +32,7 @@ import {
   normalizeInputSourceId,
   resolveInputSourceLabel,
   supportsInputSourceSwitching,
-} from '../app/inputSourceCore.ts';
+} from '../../../../plugins/shared/inputSourceCore.ts';
 
 function memoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -536,7 +536,7 @@ test('a failed launcher save does not replace an externally applied choice', asy
 test('a launcher selection made during Quick Tools apply wins in both storage and the cell', async () => {
   const storage = memoryStorage();
   // Model a store retained across a workbench bundle reload.
-  const earlier = await import('../app/inputSourceCore.ts?earlier');
+  const earlier = await import('../../../../plugins/shared/inputSourceCore.ts?earlier');
   const store = earlier.createInputSourceStore({
     storage,
     supported: true,

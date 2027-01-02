@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDraftWriteQueue } from '../app/draftWriteQueue.ts';
+import { createDraftWriteQueue } from '../../../../plugins/agent/conversations/ui/draftWriteQueue.ts';
 
 function deferred() {
   let resolve;

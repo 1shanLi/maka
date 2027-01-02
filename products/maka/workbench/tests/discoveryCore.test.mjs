@@ -23,7 +23,7 @@ import {
   isDiscoveryPlanEditable,
   isNonNativeDiscoveryBackend,
   pickFallbackNativeModel,
-} from '../app/discoveryCore.ts';
+} from '../../../../plugins/agent/conversations/ui/discoveryCore.ts';
 
 function makeChoice(connectionId, modelId, label = modelId) {
   return {

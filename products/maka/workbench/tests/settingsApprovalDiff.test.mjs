@@ -24,7 +24,7 @@ import {
   parseQuickToolsApprovalRows,
   parseQuickToolsBindingClientId,
   parseSettingsApprovalChanges,
-} from '../app/settingsApprovalDiff.ts';
+} from '../../../../plugins/agent/conversations/ui/settingsApprovalDiff.ts';
 
 test('parses single and multiple field diffs including booleans and nulls', () => {
   assert.deepEqual(parseSettingsApprovalChanges('update[language: "auto" -> "zh-CN"]'), [

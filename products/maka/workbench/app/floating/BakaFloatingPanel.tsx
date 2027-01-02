@@ -19,7 +19,11 @@
 
 import { Scroll, View, type JSX, type ScrollRef } from 'nsh';
 import type { FloatingSessionInput } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
-import { floatingTargetKey, glassInset, type Layout } from './FloatingOverlayController';
+import {
+  floatingTargetKey,
+  glassInset,
+  type Layout,
+} from '../../../../../plugins/shared/ui/floating/FloatingOverlayController';
 import { RelayBar } from './RelayBar';
 import type { Editor } from './voiceRelay';
 

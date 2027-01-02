@@ -22,7 +22,7 @@ import { useUiOverlays } from '@maka-agent/ui';
 import { cleanup, computed, effect, signal, type Signal } from 'nsh';
 import type { ConversationPreviewHandle } from '../../../packages/plugin-sdk/src/workbench-views.js';
 import { defaultBakaAppearance, type BakaAppearance, type BakaVisualState } from './bakaAppearance';
-import type { BakaAvatarState } from '../../../products/maka/workbench/app/bakaAvatarState';
+import type { BakaAvatarState } from './bakaAvatarState';
 import type { Host, Input, Output } from './host';
 import { sessionKey, type RootInfo, type ScopedSessionRef } from './scopedRoots';
 import { tr } from './locale';

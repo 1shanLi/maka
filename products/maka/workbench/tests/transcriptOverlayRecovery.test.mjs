@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TranscriptOverlay } from '../app/transcriptOverlay.ts';
+import { TranscriptOverlay } from '../../../../plugins/agent/conversations/ui/transcriptOverlay.ts';
 
 const obs = (through, runId, recovery) => ({
   through,

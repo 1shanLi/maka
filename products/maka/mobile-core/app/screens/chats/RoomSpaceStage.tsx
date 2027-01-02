@@ -67,7 +67,7 @@ import {
   type InstalledRoomSpaceOption,
   type RoomLayout,
   type RoomSpaceBinding,
-} from '../../../../workbench/app/roomSpacesCore';
+} from '../../../../../../plugins/shared/ui/roomSpacesCore';
 import type { ServiceMethods } from '../../../../../../packages/plugin-sdk/src/generated/methods';
 import {
   hostQuery,

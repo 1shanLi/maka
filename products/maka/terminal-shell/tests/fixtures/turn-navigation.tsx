@@ -21,7 +21,10 @@ import { mount, signal, View } from 'nsh';
 import { Clipboard } from 'nsh';
 import { keymap } from 'nsh';
 import { installWorkbenchLocaleCatalog } from '../../../workbench/app/localeCatalog';
-import { TurnNavigation, type TurnNavigationItem } from '../../../workbench/app/TurnNavigation';
+import {
+  TurnNavigation,
+  type TurnNavigationItem,
+} from '../../../../../plugins/agent/conversations/ui/TurnNavigation';
 
 const colors = ['#161719', '#17181a', '#18191b', '#191a1c'];
 const stage = signal(0);

@@ -61,30 +61,39 @@ import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 installWorkbenchLocaleCatalog();
 
-import { BakaNavigationProvider } from '../../../app/bakaNavigation';
-import { BakaHandoffCard, BakaNote } from '../../../app/BakaReply';
-import { BakaSidebarAvatar } from '../../../app/BakaSidebarAvatar';
-import { BakaTaskBoard, createSidebarWorkSection } from '../../../app/BakaTaskBoard';
-import { BakaWorkerPills } from '../../../app/BakaWorkerPills';
-import type { BakaWorkerPillItem } from '../../../app/bakaWorkerPillsCore';
-import { defaultBakaAppearance } from '../../../app/bakaAppearance';
-import type { BakaWorkbench, WorkItem } from '../../../app/bakaWorkbench';
-import type { WorkBucket } from '../../../app/bakaWorkbenchCore';
-import { CollapsedBakaNeedsYou } from '../../../app/CollapsedBakaNeedsYou';
-import { BakaChoiceViewportStrip } from '../../../app/ComposerDetails';
-import { ContextGauge } from '../../../app/ContextGauge';
-import { HostProvider, type Host } from '../../../app/host';
+import { BakaNavigationProvider } from '../../../../../../plugins/workspace/workspace-files/ui/bakaNavigation';
+import {
+  BakaHandoffCard,
+  BakaNote,
+} from '../../../../../../plugins/agent/conversations/ui/BakaReply';
+import { BakaSidebarAvatar } from '../../../../../../plugins/agent/conversations/ui/BakaSidebarAvatar';
+import {
+  BakaTaskBoard,
+  createSidebarWorkSection,
+} from '../../../../../../plugins/agent/conversations/ui/BakaTaskBoard';
+import { BakaWorkerPills } from '../../../../../../plugins/agent/conversations/ui/BakaWorkerPills';
+import type { BakaWorkerPillItem } from '../../../../../../plugins/agent/conversations/ui/bakaWorkerPillsCore';
+import { defaultBakaAppearance } from '../../../../../../plugins/shared/ui/bakaAppearance';
+import type { BakaWorkbench, WorkItem } from '../../../../../../plugins/shared/ui/bakaWorkbench';
+import type { WorkBucket } from '../../../../../../plugins/shared/ui/bakaWorkbenchCore';
+import { CollapsedBakaNeedsYou } from '../../../../../../plugins/agent/conversations/ui/CollapsedBakaNeedsYou';
+import { BakaChoiceViewportStrip } from '../../../../../../plugins/shared/ui/ComposerDetails';
+import { ContextGauge } from '../../../../../../plugins/agent/composer/ui/ContextGauge';
+import { HostProvider, type Host } from '../../../../../../plugins/shared/ui/host';
 import { Icon, isIconName } from '../../../app/Icon';
-import { RoleSelect } from '../../../app/RoleSelect';
-import type { RoleSummary } from '../../../app/roleSettingsState';
-import { SessionFamilyTrigger } from '../../../app/SessionFamily';
-import { SessionPermissionsSelect } from '../../../app/SessionPermissionsSelect';
-import { SessionTree } from '../../../app/SessionTree';
-import { SidebarStatusMark } from '../../../app/SidebarStatusMark';
-import { StageFloatingComposer } from '../../../app/StageFloatingComposer';
-import { StageLaunchpad } from '../../../app/StageLaunchpad';
-import { WorktreePicker } from '../../../app/WorktreePicker';
-import type { GitWorktreeEntry, ReviewStore } from '../../../app/reviewState';
+import { RoleSelect } from '../../../../../../plugins/agent/conversations/ui/RoleSelect';
+import type { RoleSummary } from '../../../../../../plugins/shared/ui/roleSettingsState';
+import { SessionFamilyTrigger } from '../../../../../../plugins/agent/conversations/ui/SessionFamily';
+import { SessionPermissionsSelect } from '../../../../../../plugins/shared/ui/SessionPermissionsSelect';
+import { SessionTree } from '../../../../../../plugins/agent/conversations/ui/SessionTree';
+import { SidebarStatusMark } from '../../../../../../plugins/agent/conversations/ui/SidebarStatusMark';
+import { StageFloatingComposer } from '../../../../../../plugins/agent/conversations/ui/StageFloatingComposer';
+import { StageLaunchpad } from '../../../../../../plugins/workspace/workspace-files/ui/StageLaunchpad';
+import { WorktreePicker } from '../../../../../../plugins/workspace/workspace-files/ui/WorktreePicker';
+import type {
+  GitWorktreeEntry,
+  ReviewStore,
+} from '../../../../../../plugins/workspace/workspace-files/ui/reviewState';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 

@@ -30,7 +30,7 @@ import {
   previewQuickQaQuote,
   quickQaSelection,
   utf8ByteLength,
-} from '../app/quickQaSelection.ts';
+} from '../../../../plugins/shared/quickQaSelection.ts';
 
 test('normalizeQuickQaQuote rejects empty or whitespace-only text and normalizes line endings', () => {
   assert.equal(normalizeQuickQaQuote(''), null);

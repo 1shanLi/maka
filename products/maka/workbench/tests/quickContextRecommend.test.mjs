@@ -39,7 +39,7 @@ import {
   STARTER_COMMANDS,
   TIME_BUCKETS,
   timeBucketFor,
-} from '../app/quick-results.ts';
+} from '../../../../plugins/shared/quick-results.ts';
 
 function deferred() {
   let resolve;

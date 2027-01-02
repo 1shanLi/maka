@@ -23,13 +23,13 @@ import {
   loadConversationReadingPosition,
   peekConversationReadingPosition,
   whenSessionScrollIdle,
-} from '../../../../products/maka/workbench/app/sessionScrollPosition';
+} from './sessionScrollPosition';
 import { createPendingRecovery } from '../../../shared/ui/pendingRecovery';
-import { appearance } from '../../../../products/maka/workbench/app/appearance';
+import { appearance } from '../../../shared/ui/appearance';
 import {
   handleTextViewLinkContextMenuSelect,
   textViewLinkContextMenu,
-} from '../../../../products/maka/workbench/app/LinkContextMenu';
+} from '../../../shared/ui/LinkContextMenu';
 import {
   batch,
   cleanup,
@@ -53,18 +53,11 @@ import {
   type JSX,
 } from 'nsh';
 import { TextView } from 'nsh/base';
-import {
-  hasOpenModalSurface,
-  WindowDialog,
-} from '../../../../products/maka/workbench/app/ModalDialog';
+import { hasOpenModalSurface, WindowDialog } from '../../../shared/ui/ModalDialog';
 import { resolveSessionWorkspaceCommands } from './bakaWorkspaceUi';
 import { CompactComposer } from './CompactComposer';
 import { currentWindow, isAvailable as desktopAvailable } from 'nsh/desktop';
-import {
-  SideComposer,
-  SideHeader,
-  SideReactions,
-} from '../../../../products/maka/workbench/app/SideQuestionCard';
+import { SideComposer, SideHeader, SideReactions } from './SideQuestionCard';
 import {
   decodeFilePath,
   fileInvocation,
@@ -74,7 +67,7 @@ import {
   peerSessionMentions,
   sessionInvocation,
   stripSessionReference,
-} from '../../composer/ui/composerCompletionSyntax';
+} from '../../../shared/composerCompletionSyntax';
 import type { QuoteRef } from '../../../../packages/plugin-sdk/src/index.js';
 import { ComputerStageView } from './ComputerStageView';
 import { createComputerStage, type ComputerSnapshot } from './computerStageController';
@@ -84,11 +77,11 @@ import {
   hasComposerContent,
   type ComposerSessionCandidate,
 } from '../../../../packages/plugin-sdk/src/composer-view.js';
-import { BakaPanel } from '../../../../products/maka/workbench/app/BakaPanel';
+import { BakaPanel } from './BakaPanel';
 import { SpecSourceActionsProvider, UiIcon, useUiOverlays } from '@maka-agent/ui';
-import { DiscoveryWorkspace } from '../../../../products/maka/workbench/app/DiscoveryPanel';
-import { StageFloatingComposer } from '../../../../products/maka/workbench/app/StageFloatingComposer';
-import { ComposerUsageLimits } from '../../../../products/maka/workbench/app/ComposerUsageLimits';
+import { DiscoveryWorkspace } from './DiscoveryPanel';
+import { StageFloatingComposer } from './StageFloatingComposer';
+import { ComposerUsageLimits } from './ComposerUsageLimits';
 import type {
   SelectionAskMode,
   WorkspacePullRequestTarget,
@@ -140,9 +133,9 @@ import {
   type ComposerViewInput,
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import { InlineCallout } from '../../../shared/ui/FeedbackKit';
-import { draftWriteQueue } from '../../../../products/maka/workbench/app/draftWriteQueue';
-import { createFileAccessError } from '../../../../products/maka/workbench/app/fileAccessError';
-import { hasSystemPermissionsPage } from '../../../../products/maka/workbench/app/systemPermissionsCore';
+import { draftWriteQueue } from './draftWriteQueue';
+import { createFileAccessError } from './fileAccessError';
+import { hasSystemPermissionsPage } from '../../../shared/systemPermissionsCore';
 import {
   createText,
   createTransientText,
@@ -162,8 +155,8 @@ import {
   type RecentModel,
 } from '../../../shared/ui/host';
 import type { FloatingSessionInput } from '../../../../packages/plugin-sdk/src/workbench-views.js';
-import { FloatingOutbox } from '../../../../products/maka/workbench/app/floating/FloatingOutbox';
-import { watchFloating } from '../../../../products/maka/workbench/app/floating/watchFloating';
+import { FloatingOutbox } from './floating/FloatingOutbox';
+import { watchFloating } from './floating/watchFloating';
 import { settingsValue } from '../../../shared/ui/settingsOperations';
 import {
   FONT_SIZES,
@@ -172,10 +165,7 @@ import {
   resolveThemeNominalRadius,
   useResolvedTheme,
 } from '@maka-agent/ui';
-import {
-  Header,
-  type BrowserHeader,
-} from '../../../../products/maka/workbench/app/WorkbenchHeader';
+import { Header, type BrowserHeader } from './WorkbenchHeader';
 
 const isTouchIdiom = () => platform.idiom === 'phone' || platform.idiom === 'pad';
 const bodyTextStyle = () => ({
@@ -226,14 +216,10 @@ import {
   takePendingDraft,
 } from './draftPermissions';
 import { createSessionSwitchCoordinator } from './sessionSwitchCoordinator';
-import { encodeImportSettingsPage } from '../../../../products/maka/workbench/app/importConversationCore';
-import {
-  RecallSearch,
-  type RecallAnchor,
-  type RecallTarget,
-} from '../../../../products/maka/workbench/app/RecallSearch';
-import { createWindowForeground } from '../../../../products/maka/workbench/app/activation';
-import { Palette } from '../../../../products/maka/workbench/app/Palette';
+import { encodeImportSettingsPage } from '../../../shared/importConversationCore';
+import { RecallSearch, type RecallAnchor, type RecallTarget } from './RecallSearch';
+import { createWindowForeground } from './activation';
+import { Palette } from './Palette';
 import type { CommandEntry, ComposerCommand } from '../../../shared/composerCommands';
 import { matchComposerCommand } from '../../../shared/composerCommands';
 import { promptTemplates } from '../../../shared/ui/promptTemplates';
@@ -244,41 +230,32 @@ import {
   pinnedPromptTemplates,
   type PromptTemplate,
 } from '../../../shared/ui/promptTemplatesCore';
-import { WorkspacePicker } from '../../../../products/maka/workbench/app/WorkspacePicker';
-import {
-  ProjectRemoveDialog,
-  ProjectRenameDialog,
-} from '../../../../products/maka/workbench/app/ProjectActions';
-import { ProjectRestoreDialog } from '../../../../products/maka/workbench/app/ProjectRestoreDialog';
+import { WorkspacePicker } from '../../../shared/ui/WorkspacePicker';
+import { ProjectRemoveDialog, ProjectRenameDialog } from './ProjectActions';
+import { ProjectRestoreDialog } from './ProjectRestoreDialog';
 import {
   archiveProject,
   createProjectRegistrationController,
   listActiveGroupSessions,
   type SidebarProjectRemoveTarget,
-} from '../../../../products/maka/workbench/app/projectRegistration';
-import {
-  RecentWorkspaces,
-  type RecentWorkspace,
-} from '../../../../products/maka/workbench/app/RecentWorkspaces';
-import { ModelSelect } from '../../../../products/maka/workbench/app/ModelSelect';
-import { RoleSelect } from '../../../../products/maka/workbench/app/RoleSelect';
-import { goalRejection } from '../../../../products/maka/workbench/app/sessionGoal';
-import { AppliedRoleDialog } from '../../../../products/maka/workbench/app/AppliedRoleDetails';
+} from './projectRegistration';
+import { RecentWorkspaces, type RecentWorkspace } from './RecentWorkspaces';
+import { ModelSelect } from './ModelSelect';
+import { RoleSelect } from './RoleSelect';
+import { goalRejection } from './sessionGoal';
+import { AppliedRoleDialog } from './AppliedRoleDetails';
 import {
   rememberUsedRole,
   stageRoleNavigation,
   type RoleSummary,
 } from '../../../shared/ui/roleSettingsState';
-import { GoalDialog } from '../../../../products/maka/workbench/app/GoalDialog';
-import { CompactDialog } from '../../../../products/maka/workbench/app/CompactDialog';
+import { GoalDialog } from '../../../shared/ui/GoalDialog';
+import { CompactDialog } from './CompactDialog';
 import type { ModelBackend, ModelDetails } from '../../../shared/ui/modelSelection';
-import {
-  InteractionComposer,
-  interactionOutcomeSummary,
-} from '../../../../products/maka/workbench/app/InteractionComposer';
-import { ProjectMcp } from '../../../../products/maka/workbench/app/ProjectMcpConsent';
-import type { AttachmentFilePreview } from '../../../../products/maka/workbench/app/Attachments';
-import type { ImagePreview } from '../../../../products/maka/workbench/app/ImageThumbnail';
+import { InteractionComposer, interactionOutcomeSummary } from './InteractionComposer';
+import { ProjectMcp } from '../../../shared/ui/ProjectMcpConsent';
+import type { AttachmentFilePreview } from '../../../shared/ui/Attachments';
+import type { ImagePreview } from '../../../shared/ui/ImageThumbnail';
 import { createBrowsing, type Browsing, type BrowserWorkspace } from '../../../shared/ui/browsing';
 import {
   type AuthoritativeSessionOptions,
@@ -291,28 +268,22 @@ import {
   mergeGroupedSessions,
   mergeUnreadSessions,
   selectBubbledChildren,
-} from '../../../../products/maka/workbench/app/conversationGroups';
+} from './conversationGroups';
 import { workspaceSessions } from '../../../shared/sessionNesting';
 import { sidebarPreferences } from '../../../shared/ui/sidebarPreferences';
-import { Automations } from '../../../../products/maka/workbench/app/Automations';
-import {
-  BakaCapsule,
-  bakaCapsuleLayout,
-} from '../../../../products/maka/workbench/app/BakaCapsule';
-import { ComputerSwitcher } from '../../../../products/maka/workbench/app/ComputerFilterPopover';
-import {
-  canDockPreview,
-  isCompactViewport,
-} from '../../../../products/maka/workbench/app/Workbench';
+import { Automations } from './Automations';
+import { BakaCapsule, bakaCapsuleLayout } from './BakaCapsule';
+import { ComputerSwitcher } from './ComputerFilterPopover';
+import { canDockPreview, isCompactViewport } from '../../../shared/ui/workbenchLayout';
 import {
   WorkspaceBrowser,
   type ChatDropTarget,
   type WorkspaceBrowserProps,
-} from '../../../../products/maka/workbench/app/WorkspaceBrowser';
-import { needsStandaloneBakaSelfCatalog } from '../../../../products/maka/workbench/app/bakaAvatarState';
-import { createBakaWorkers } from '../../../../products/maka/workbench/app/bakaWorkers';
-import { BakaReply } from '../../../../products/maka/workbench/app/BakaReply';
-import { MessageRow } from '../../../../products/maka/workbench/app/MessageRow';
+} from './WorkspaceBrowser';
+import { needsStandaloneBakaSelfCatalog } from '../../../shared/ui/bakaAvatarState';
+import { createBakaWorkers } from './bakaWorkers';
+import { BakaReply } from './BakaReply';
+import { MessageRow } from './MessageRow';
 import {
   HistoryRows,
   mergeHistoryPage,
@@ -320,71 +291,59 @@ import {
   roomOnlyTurns,
   type Row,
 } from '../../../shared/ui/history';
-import {
-  orderProcessRows,
-  projectProcessGroups,
-} from '../../../../products/maka/workbench/app/processGroups';
-import { createBakaTranscript } from '../../../../products/maka/workbench/app/bakaTranscript';
+import { orderProcessRows, projectProcessGroups } from './processGroups';
+import { createBakaTranscript } from './bakaTranscript';
 import {
   activeWorkers,
   bakaChatHidesRow,
   isVisibleBakaMessage,
 } from '../../../shared/ui/bakaTranscriptCore';
-import { BakaComposerActions } from '../../../../products/maka/workbench/app/BakaComposerActions';
+import { BakaComposerActions } from './BakaComposerActions';
 import {
   deriveBakaWorkerPills,
   shouldShowBakaWorkerPillsForMode,
   type BakaWorkerPillItem,
-} from '../../../../products/maka/workbench/app/bakaWorkerPillsCore';
+} from './bakaWorkerPillsCore';
 import { composerToolbar } from '../../../shared/ui/composerToolbar';
 import {
   bakaChoiceItemKey,
   createBakaChoiceDispatcher,
   type BakaOpenChoiceLike,
-} from '../../../../products/maka/workbench/app/bakaChoicesCore';
-import { createScopedCatalog } from '../../../../products/maka/workbench/app/scopedCatalog';
-import { appUpdater } from '../../../../products/maka/workbench/app/appUpdater';
+} from '../../../shared/bakaChoicesCore';
+import { createScopedCatalog } from './scopedCatalog';
+import { appUpdater } from '../../../shared/ui/appUpdater';
 import {
   applicationMenu,
   stageShortcut,
   floatingSidebarDialogTop,
   ownTitleBar,
   tryRouteRootCreation,
-} from '../../../../products/maka/workbench/app/chrome';
+} from '../../../shared/ui/chrome';
 import {
   performSessionAction,
   sessionActionTarget,
   showArchiveUndo,
   type SessionAction,
 } from '../../../shared/ui/sessionLifecycle';
-import {
-  createTerminalInterrupt,
-  TerminalInterrupt,
-} from '../../../../products/maka/workbench/app/TerminalInterrupt';
-import { viewRuntimeContext } from '../../../../products/maka/workbench/app/plugins/viewContext';
-import {
-  capabilityHintsAllowed,
-  sharedCapabilityHintStore,
-} from '../../../../products/maka/workbench/app/composerCapabilityHints';
+import { createTerminalInterrupt, TerminalInterrupt } from './TerminalInterrupt';
+import { viewRuntimeContext } from './plugins/viewContext';
+import { capabilityHintsAllowed, sharedCapabilityHintStore } from './composerCapabilityHints';
 import {
   ensurePredictionPreferences,
   observePredictionPreferences,
   predictionPreferences,
   subscribePredictionPreferences,
-} from '../../../../products/maka/workbench/app/messagePrediction';
-import { projectComposerAttachments } from '../../../../products/maka/workbench/app/composerSession';
-import { watchBakaHead } from '../../../../products/maka/workbench/app/bakaNotificationHead';
-import {
-  resolveKnownSessionKind,
-  resolveSessionWindowTitle,
-} from '../../../../products/maka/workbench/app/notificationActivation';
+} from '../../../shared/ui/messagePrediction';
+import { projectComposerAttachments } from './composerSession';
+import { watchBakaHead } from './bakaNotificationHead';
+import { resolveKnownSessionKind, resolveSessionWindowTitle } from './notificationActivation';
 import {
   collectUnread,
   runWithConcurrency,
   watchNotifications,
   type BakaHead,
   type UnreadSummary,
-} from '../../../../products/maka/workbench/app/notifications';
+} from './notifications';
 
 type OverlayTarget = {
   sessionId: string | null;

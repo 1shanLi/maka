@@ -18,17 +18,17 @@
  */
 
 import { Canvas, View, computed } from 'nsh';
-import { AvatarStillImage, face } from '../../../../workbench/app/BakaAvatarArt';
-import { defaultBakaAppearance } from '../../../../workbench/app/bakaAppearance';
+import { AvatarStillImage, face } from '../../../../../../plugins/shared/ui/BakaAvatarArt';
+import { defaultBakaAppearance } from '../../../../../../plugins/shared/ui/bakaAppearance';
 import {
   createBakaAvatarMotion,
   sampleBakaAvatarPose,
-} from '../../../../workbench/app/bakaAvatarMotion';
+} from '../../../../../../plugins/shared/ui/bakaAvatarMotion';
 import {
   customAvatarImage,
   visualState,
   type BakaAvatarState,
-} from '../../../../workbench/app/bakaAvatarState';
+} from '../../../../../../plugins/shared/ui/bakaAvatarState';
 
 export function BakaAvatar(props: {
   portrait?: typeof defaultBakaAppearance.avatar;

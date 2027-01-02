@@ -18,7 +18,10 @@
  */
 
 import type { ServiceMethods } from '../../../../../packages/plugin-sdk/src/generated/methods.js';
-import type { HostUpdateRequest, HostUpdateStatus } from '../../../workbench/app/HostUpdates';
+import type {
+  HostUpdateRequest,
+  HostUpdateStatus,
+} from '../../../../../plugins/shared/ui/HostUpdates';
 import type { DirectorySnapshot, ServerHostEntry, WebTicket } from './api';
 
 type AgentMethods = ServiceMethods['agent'];

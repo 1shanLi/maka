@@ -24,7 +24,7 @@ import {
   externalBasename,
   isMacOsAppBundlePath,
   treeFileActions,
-} from '../app/fileActions.ts';
+} from '../../../../plugins/shared/ui/fileActions.ts';
 
 const host = {
   localFolderPicker: true,

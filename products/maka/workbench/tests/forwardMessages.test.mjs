@@ -28,7 +28,7 @@ import {
   updateDraftQuoteNote,
   upsertDraftQuote,
 } from '../../../../plugins/agent/conversations/ui/sendReceipt.ts';
-import { quoteFromSession } from '../app/sideQuestionAnchors.ts';
+import { quoteFromSession } from '../../../../plugins/shared/ui/sideQuestionAnchors.ts';
 
 const source = {
   sessionId: 'A',

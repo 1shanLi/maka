@@ -18,7 +18,7 @@
  */
 
 import { batch, cleanup, effect, signal, View } from 'nsh';
-import { tr } from '../../../workbench/app/locale';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import {
   SettingsBody,
   SettingsButton,
@@ -30,8 +30,8 @@ import {
   SettingsSection,
   SettingsSegmented,
   SettingsSwitch,
-} from '../../../workbench/app/SettingsPage';
-import { toast } from '../../../workbench/app/toastStore';
+} from '../../../../../plugins/shared/ui/SettingsKit';
+import { toast } from '../../../../../plugins/shared/toastStore';
 import type {
   HostStorageSummary,
   StorageActionResult,

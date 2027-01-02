@@ -30,17 +30,20 @@ import { modelBackend, readDefaultModel } from '../../state/settings/models';
 import { searchConversations } from '../../state/sessionCatalogCore';
 import { mentionDirectory } from '../../state/sessions';
 import { connectedHosts, hostById } from '../../state/hostPool';
-import { formatInlineMention, roomSessionId } from '../../../../workbench/app/roomMessage';
+import {
+  formatInlineMention,
+  roomSessionId,
+} from '../../../../../../plugins/shared/ui/roomMessage';
 import {
   fileInvocation,
   matchesBakaMentionQuery,
   noteInvocation,
   type CompletionToken,
-} from '../../../../../../plugins/agent/composer/ui/composerCompletionSyntax';
+} from '../../../../../../plugins/shared/composerCompletionSyntax';
 import {
   resolveSlashCompletionItems,
   promptTemplateDetail,
-} from '../../../../workbench/app/promptTemplatesCore';
+} from '../../../../../../plugins/shared/ui/promptTemplatesCore';
 
 export type Command = { trigger: string; title: string; run(): void };
 export type Candidate = { title: string; detail?: string } & (

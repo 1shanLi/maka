@@ -26,7 +26,7 @@ import type {
   ForwardedTranscript,
   QuoteRef,
 } from '../../../../packages/plugin-sdk/src/index.js';
-import type { OriginalMessage } from '../../../../products/maka/workbench/app/MessageCopy';
+import type { OriginalMessage } from '../../../shared/ui/MessageCopy';
 import {
   canRegenerateFromText,
   hasCompleteBody,

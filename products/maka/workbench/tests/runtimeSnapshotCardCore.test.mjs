@@ -35,7 +35,7 @@ import {
   taskItemStatus,
   taskStatusBadge,
   workItemStatus,
-} from '../app/runtimeSnapshotCardCore.ts';
+} from '../../../../plugins/shared/runtimeSnapshotCardCore.ts';
 
 const labels = {
   empty: 'No active items',

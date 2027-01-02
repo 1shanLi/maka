@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupManagedInstances } from '../app/pluginGrouping.ts';
+import { groupManagedInstances } from '../../../../plugins/shared/pluginGrouping.ts';
 import {
   buildRemovePluginEdits,
   buildUpgradeCompositionEdits,
@@ -39,7 +39,7 @@ import {
   reconcileAgentToolProviders,
   reconcileExistingImportTargets,
   resolveCommunityRepoSlug,
-} from '../app/pluginLifecycle.ts';
+} from '../../../../plugins/shared/pluginLifecycle.ts';
 
 function makeInstance(overrides) {
   return {

@@ -31,7 +31,7 @@ import type {
 } from '../../../packages/plugin-sdk/src/generated/runtime';
 import { settingsRejection, type SettingsOperations } from './settingsOperations';
 import { roomResult } from './roomMessage';
-import type { RoomRemoval } from '../../../products/maka/workbench/app/RoomRemovalDialog';
+import type { RoomRemoval } from './RoomRemovalDialog';
 
 export type StorageOverview = Output<'settings', 'storageOverview'>;
 export type StorageCategory = StorageOverview['categories'][number];

@@ -25,7 +25,7 @@ import {
   groupEnabledState,
   groupManagedInstances,
   visibleDetailFieldSections,
-} from '../app/pluginGrouping.ts';
+} from '../../../../plugins/shared/pluginGrouping.ts';
 
 function makeInstance(overrides) {
   return {

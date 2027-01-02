@@ -22,7 +22,7 @@ import type {
   QuickToolHandle,
   QuickToolInput,
 } from '../../../../../../packages/plugin-sdk/src/workbench-views';
-import { activate } from '../../../../../../plugins/application/quick-notes/ui';
+import { activate } from '../../../../../../plugins/application/quick-notes/ui/index';
 import { installWorkbenchLocaleCatalog } from '../../../app/localeCatalog';
 
 function Fixture() {

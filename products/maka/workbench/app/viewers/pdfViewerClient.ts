@@ -27,7 +27,10 @@ import type {
 
 import { PdfFindText } from './pdfFindText';
 import { createPdfSelection } from './pdfSelection';
-import type { PdfSelectionCommand, ViewerInboundMessage } from './pdfTransport';
+import type {
+  PdfSelectionCommand,
+  ViewerInboundMessage,
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/pdfTransport';
 
 type ZoomMode = 'fit-width' | 'custom';
 

@@ -28,11 +28,11 @@ import {
   sendRequiresProjectMcpCheck,
   shouldProbeProjectMcpOnAuthorityWait,
 } from '../../../../../plugins/agent/conversations/ui/sendReceipt';
-import { createAttachmentDraft } from '../../app/attachmentDraft';
-import type { Host, ScopedHost } from '../../app/host';
-import { currentLocale, tr } from '../../app/locale';
+import { createAttachmentDraft } from '../../../../../plugins/agent/conversations/ui/attachmentDraft';
+import type { Host, ScopedHost } from '../../../../../plugins/shared/ui/host';
+import { currentLocale, tr } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { createProjectMcp } from '../../app/projectMcp';
+import { createProjectMcp } from '../../../../../plugins/agent/conversations/ui/projectMcp';
 import { Button, useResolvedTheme } from '@maka-agent/ui';
 
 installWorkbenchLocaleCatalog();

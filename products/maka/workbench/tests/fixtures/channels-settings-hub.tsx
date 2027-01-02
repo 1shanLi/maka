@@ -32,12 +32,15 @@ import type {
   SettingsViewInput,
 } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { MakaUiProvider, registerHostUiRuntime } from '@maka-agent/ui';
-import { ChannelsSettings, channelsSettingsSearch } from '../../app/ChannelsSettings';
+import {
+  ChannelsSettings,
+  channelsSettingsSearch,
+} from '../../../../../plugins/settings/settings/ui/ChannelsSettings';
 import { workbenchUiRuntime } from '../../app/uiRuntime';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { ModelSettings } from '../../app/ModelSettings';
-import { SettingsAnchor } from '../../app/SettingsAnchor';
-import { createSettingsDiscard } from '../../app/settingsDiscard';
+import { ModelSettings } from '../../../../../plugins/settings/settings/ui/ModelSettings';
+import { SettingsAnchor } from '../../../../../plugins/shared/ui/SettingsAnchor';
+import { createSettingsDiscard } from '../../../../../plugins/shared/ui/settingsDiscard';
 import {
   SettingsBody,
   SettingsButton,
@@ -45,8 +48,8 @@ import {
   SettingsInput,
   SettingsRow,
   SettingsSection,
-} from '../../app/SettingsPage';
-import type { SettingsOperations } from '../../app/settingsOperations';
+} from '../../../../../plugins/shared/ui/SettingsKit';
+import type { SettingsOperations } from '../../../../../plugins/shared/ui/settingsOperations';
 
 installWorkbenchLocaleCatalog();
 

@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pullRequestActivity } from '../app/pullRequestActivity.ts';
+import { pullRequestActivity } from '../../../../plugins/workspace/workspace-files/ui/pullRequestActivity.ts';
 
 const pull = {
   author: 'owner',

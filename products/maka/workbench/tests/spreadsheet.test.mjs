@@ -27,7 +27,7 @@ import {
   isSpreadsheetNumericColumn,
   needsSpreadsheetPageFetch,
   observeEffectiveSpreadsheetPageSize,
-} from '../app/viewers/spreadsheet.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/viewers/spreadsheet.ts';
 
 test('recognizes supported spreadsheet extensions case-insensitively', () => {
   for (const name of [

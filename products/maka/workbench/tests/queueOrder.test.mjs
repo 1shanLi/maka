@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { queueOrder, visibleQueuedEntries } from '../app/queueOrder.ts';
+import { queueOrder, visibleQueuedEntries } from '../../../../plugins/shared/queueOrder.ts';
 
 test('queue moves are adjacent permutations of the complete follow-up lane at one revision', () => {
   const entries = ['a', 'b', 'steer', 'c', 'worker', 'd', 'held', 'e'].map((messageId) => ({

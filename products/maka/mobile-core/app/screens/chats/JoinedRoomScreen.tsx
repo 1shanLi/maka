@@ -44,7 +44,7 @@ import {
   roomAuthorMember,
   roomOwnerLabel,
   type RoomLink,
-} from '../../../../workbench/app/roomMessage';
+} from '../../../../../../plugins/shared/ui/roomMessage';
 import {
   hasAgentEndpoint,
   watchHost,

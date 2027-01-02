@@ -20,7 +20,7 @@
 import { cleanup, mount, signal, Text, View, type JSX } from 'nsh';
 import type { UiCatalog } from '../../../../../packages/plugin-sdk/src/generated/runtime.js';
 import type { UiModule } from '../../../../../packages/plugin-sdk/src/workbench.js';
-import { currentLocale } from '../../app/locale';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 import { createPlugins } from '../../app/plugins/registry';
 import { PluginInstances, registerPluginErrorRecovery } from '../../app/plugins/RuntimeView';

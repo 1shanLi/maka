@@ -24,7 +24,7 @@ import {
   mountSpaceInLayout,
   type InstalledRoomSpaceOption,
   type RoomLayout,
-} from '../../workbench/app/roomSpacesCore.ts';
+} from '../../../../plugins/shared/ui/roomSpacesCore.ts';
 import {
   createRoomSpaceLayoutController,
   roomSpaceBottomPadding,

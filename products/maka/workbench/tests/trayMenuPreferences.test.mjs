@@ -24,7 +24,7 @@ import {
   serializeTrayMenuConfig,
   TRAY_MENU_CONFIG_VERSION,
   TRAY_MENU_STORAGE_KEY,
-} from '../app/trayMenuCore.ts';
+} from '../../../../plugins/settings/settings/ui/trayMenuCore.ts';
 
 function createMemoryStorage(initial = {}) {
   const data = new Map(Object.entries(initial));

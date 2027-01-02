@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatInlineMention } from '../../workbench/app/roomMessage.ts';
+import { formatInlineMention } from '../../../../plugins/shared/ui/roomMessage.ts';
 import {
   historyRoomParticipants,
   mergeRoomParticipants,

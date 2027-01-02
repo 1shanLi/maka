@@ -19,7 +19,10 @@
 
 import { host as nativeHost } from 'maka/host';
 import { mount, signal, Text, View, type PluginSurfaceRef } from 'nsh';
-import { RoomPluginSurface, SpaceSlot } from '../../app/RoomPluginSurface';
+import {
+  RoomPluginSurface,
+  SpaceSlot,
+} from '../../../../../plugins/agent/conversations/ui/RoomPluginSurface';
 import { Button } from '@maka-agent/ui';
 
 const HEALTHY_POKER_PLUGIN = `

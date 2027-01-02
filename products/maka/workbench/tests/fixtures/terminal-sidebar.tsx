@@ -19,13 +19,13 @@
 
 import { host as fixture, keymap, mount, signal, Text, View, type JSX } from 'nsh';
 import { Input } from 'nsh/base';
-import { createResources } from '../../app/stage/resources';
-import { ResourcePane } from '../../app/stage/ResourcePane';
-import { HostProvider, type Host } from '../../app/host';
-import { ToolCard } from '../../app/ToolCard';
-import { viewRuntimeContext } from '../../app/plugins/viewContext';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
+import { ResourcePane } from '../../../../../plugins/workspace/workspace-files/ui/stage/ResourcePane';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { ToolCard } from '../../../../../plugins/agent/conversations/ui/ToolCard';
+import { viewRuntimeContext } from '../../../../../plugins/agent/conversations/ui/plugins/viewContext';
 import type { UiRuntime } from '../../../../../packages/plugin-sdk/src/workbench';
-import type { Row } from '../../app/history';
+import type { Row } from '../../../../../plugins/shared/ui/history';
 import type {
   ResourceUpdate,
   AgentHistorySourceRead,

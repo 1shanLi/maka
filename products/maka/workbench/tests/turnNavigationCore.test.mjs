@@ -24,8 +24,8 @@ import {
   bakaRowOutputSources,
   bakaTurnRowKey,
   parseBakaTurnRowKey,
-} from '../app/bakaTranscriptCore.ts';
-import { HistoryRows, hasCompleteBody } from '../app/history.ts';
+} from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
+import { HistoryRows, hasCompleteBody } from '../../../../plugins/shared/ui/history.ts';
 import {
   applyLandmarkResponse,
   beginLandmarkRequest,
@@ -38,7 +38,7 @@ import {
   navigationHistoryPosition,
   resolveLoadedNavigationAnchorKey,
   resolveNavigationPreviewSync,
-} from '../app/turnNavigationCore.ts';
+} from '../../../../plugins/shared/ui/turnNavigationCore.ts';
 
 const livePos = (sequence, itemIndex = 0) => ({
   kind: 'live',

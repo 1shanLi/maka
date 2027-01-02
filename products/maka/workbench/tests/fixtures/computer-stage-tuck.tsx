@@ -34,7 +34,7 @@ import {
   type ComputerStageSource,
 } from '../../../../../plugins/agent/conversations/ui/computerStageController';
 import en from '../../locales/en.json';
-import { registerWorkbenchLocaleRuntime } from '../../app/locale';
+import { registerWorkbenchLocaleRuntime } from '../../../../../plugins/shared/ui/locale';
 
 registerWorkbenchLocaleRuntime((_, key) => en[key] ?? key);
 

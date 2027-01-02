@@ -18,9 +18,12 @@
  */
 
 import { mount, signal, Text, View } from 'nsh';
-import { CurrentFile, createCurrentFile } from '../../app/CurrentFile';
-import type { Host } from '../../app/host';
-import type { DocxPreviewOutput } from '../../app/viewers/DocxDocumentView';
+import {
+  CurrentFile,
+  createCurrentFile,
+} from '../../../../../plugins/workspace/workspace-files/ui/CurrentFile';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import type { DocxPreviewOutput } from '../../../../../plugins/workspace/workspace-files/ui/viewers/DocxDocumentView';
 
 type ScenarioKey =
   | 'contract'

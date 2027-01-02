@@ -19,17 +19,9 @@
 
 import { render } from 'pele';
 
-export type DiagramPalette = {
-  background: string;
-  text: string;
-  muted: string;
-  secondary: string;
-  surface: string;
-  raised: string;
-  line: string;
-  accent: string;
-  danger: string;
-};
+import type { DiagramPalette } from '../../../../plugins/shared/mermaidTypes';
+
+export type { DiagramPalette };
 
 // Image SVGs have no surrounding DOM or inherited CSS custom properties.
 export function diagramSvg(source: string, palette: DiagramPalette, maxWidth: number) {

@@ -31,13 +31,13 @@ import {
   unchanged,
   WINDOWS_DEFAULT_SANS_FONT,
   writeThemeBlock,
-} from '../app/look.ts';
+} from '@maka-agent/ui/tokens';
 import {
   duplicateProjectNameCounts,
   MERGED_ADD_PROJECT_RESERVE,
   projectParentFolder,
   shouldMergeProjectsHeader,
-} from '../app/sidebarHierarchyCore.ts';
+} from '../../../../plugins/agent/conversations/ui/sidebarHierarchyCore.ts';
 
 test('resolveSansFont scopes Windows Noto stack strictly to Windows non-terminal surfaces', () => {
   // Non-Windows platforms and terminals preserve omitted font-sans = native system font (undefined).

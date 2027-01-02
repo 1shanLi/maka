@@ -27,7 +27,7 @@ import {
   extractMarkdownImagesFromDocument,
   isImageAttachment,
   markdownImageId,
-} from '../app/bodyImageGalleryCore.ts';
+} from '../../../../plugins/shared/bodyImageGalleryCore.ts';
 
 test('extractMarkdownImagesFromDocument collects previewable images in reading order and skips custom, code, and linked images', () => {
   const doc = {

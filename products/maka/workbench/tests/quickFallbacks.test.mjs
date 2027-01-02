@@ -37,7 +37,10 @@ import {
   serializeFallbackPrefs,
   setFallbackEnabled,
 } from '../app/quick-fallbacks.ts';
-import { selectedRowIndex, selectionAfterAction } from '../app/quick-results.ts';
+import {
+  selectedRowIndex,
+  selectionAfterAction,
+} from '../../../../plugins/shared/quick-results.ts';
 
 test('collectFallbacks separates bar/row/mod+enter and keeps deterministic default tool order', () => {
   const seenQueries = [];

@@ -18,7 +18,7 @@
  */
 
 import { cleanup, signal, View } from 'nsh';
-import { tr } from '../../../workbench/app/locale';
+import { tr } from '../../../../../plugins/shared/ui/locale';
 import {
   SettingsBody,
   SettingsButton,
@@ -27,8 +27,8 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsTextArea,
-} from '../../../workbench/app/SettingsPage';
-import { toast } from '../../../workbench/app/toastStore';
+} from '../../../../../plugins/shared/ui/SettingsKit';
+import { toast } from '../../../../../plugins/shared/toastStore';
 import { ApiError } from '../lib/api';
 import { webHostRuntime } from '../webHost';
 

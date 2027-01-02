@@ -19,7 +19,7 @@
 
 import type { DisplayText } from '../../../packages/plugin-sdk/src/index.js';
 import { useUiRuntime } from '@maka-agent/ui';
-import type { IconName } from '../../../products/maka/workbench/app/Icon';
+import type { IconName } from '../iconNames';
 import { displayText, tr } from './locale';
 import { scriptReply } from '../scriptReply';
 import { resolveToolPresentation } from '../runtimeSnapshotCardCore';

@@ -31,7 +31,7 @@ import {
   type ViewRef,
 } from 'nsh';
 import { hapticImpact } from '../../state/preferences';
-import { formatMessageTime } from '../../../../workbench/app/messageTimeCore';
+import { formatMessageTime } from '../../../../../../plugins/shared/messageTimeCore';
 import { currentLocale } from '../../locale';
 import { motion, type } from '../../theme/tokens';
 import { Icon } from '../../ui';

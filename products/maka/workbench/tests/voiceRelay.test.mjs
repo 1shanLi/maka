@@ -30,7 +30,7 @@ import {
   buildChoiceRespondInput,
   createChoiceDraft,
   setChoiceNote,
-} from '../app/bakaChoicesCore.ts';
+} from '../../../../plugins/shared/bakaChoicesCore.ts';
 
 function setup(
   t,

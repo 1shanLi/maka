@@ -19,7 +19,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseMarkdownLink } from '../app/markdownLink.ts';
+import { parseMarkdownLink } from '../../../../plugins/shared/ui/markdownLink.ts';
 import {
   buildTextViewLinkMenuItems,
   COPY_LINK_URL_MENU_ID,
@@ -28,7 +28,7 @@ import {
   linkFileActions,
   performCopyLink,
   textViewDiskFileMenuItems,
-} from '../app/linkContextMenuLogic.ts';
+} from '../../../../plugins/shared/ui/linkContextMenuLogic.ts';
 
 test('isCopyableLinkUrl accepts any non-empty link target and rejects empty or whitespace-only values', () => {
   for (const url of [

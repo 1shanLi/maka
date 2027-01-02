@@ -19,7 +19,7 @@
 
 import { batch, signal } from 'nsh';
 import type { MirrorReply, MirrorRequest } from '../../../../plugins/shared/makaServer.ts';
-import type { HostUpdateRequest } from '../../workbench/app/HostUpdates';
+import type { HostUpdateRequest } from '../../../../plugins/shared/ui/HostUpdates';
 import {
   MakaServerApi,
   type DirectorySnapshot,

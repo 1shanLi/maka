@@ -31,28 +31,28 @@ import {
 } from 'nsh';
 import { Input } from 'nsh/base';
 import type { AgentRoomMessage, QuoteRef } from '../../../../../packages/plugin-sdk/src/index.js';
-import { UiError } from '../../app/text';
-import { HostProvider, type Host } from '../../app/host';
-import { currentLocale } from '../../app/locale';
+import { UiError } from '../../../../../plugins/shared/ui/text';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { MessageRow } from '../../app/MessageRow';
-import { MessageQuotes } from '../../app/MessageQuotes';
-import { FinalActions } from '../../app/FinalActions';
-import { RoomMessageRow } from '../../app/RoomMessageRow';
-import { BakaReply } from '../../app/BakaReply';
-import { SideNotes } from '../../app/SideQuestionCard';
-import { isRunningQuote } from '../../app/sideQuestionAnchors';
-import { DraftQuotes } from '../../../../../plugins/agent/composer/ui/DraftQuotes';
+import { MessageRow } from '../../../../../plugins/agent/conversations/ui/MessageRow';
+import { MessageQuotes } from '../../../../../plugins/shared/ui/MessageQuotes';
+import { FinalActions } from '../../../../../plugins/agent/conversations/ui/FinalActions';
+import { RoomMessageRow } from '../../../../../plugins/agent/conversations/ui/RoomMessageRow';
+import { BakaReply } from '../../../../../plugins/agent/conversations/ui/BakaReply';
+import { SideNotes } from '../../../../../plugins/agent/conversations/ui/SideQuestionCard';
+import { isRunningQuote } from '../../../../../plugins/shared/ui/sideQuestionAnchors';
+import { DraftQuotes } from '../../../../../plugins/shared/ui/DraftQuotes';
 import { ConversationSelectionBar } from '../../../../../plugins/agent/conversations/ui/ForwardMessagesDialog';
 import { appendDistinctDraftQuotes } from '../../../../../plugins/agent/conversations/ui/sendReceipt';
-import { hasOpenModalSurface } from '../../app/ModalDialog';
-import { resolveHistoryRowExportMessage } from '../../app/MessageExportMenu';
+import { hasOpenModalSurface } from '../../../../../plugins/shared/ui/ModalDialog';
+import { resolveHistoryRowExportMessage } from '../../../../../plugins/shared/ui/MessageExportMenu';
 import { Button } from '@maka-agent/ui';
 import {
   exportMessageFromBakaMessage,
   exportMessageFromRoomMessage,
   type ExportMessage,
-} from '../../app/messageExport';
+} from '../../../../../plugins/shared/messageExport';
 import {
   bakaSelectionId,
   countSelectedExportables,
@@ -61,8 +61,8 @@ import {
   isHistoryRowExportable,
   isRoomMessageExportable,
   selectOrderedExportables,
-} from '../../app/messageExportSelectionCore';
-import { createMessageBatchExportController } from '../../app/MessageSelectionBar';
+} from '../../../../../plugins/shared/messageExportSelectionCore';
+import { createMessageBatchExportController } from '../../../../../plugins/agent/conversations/ui/MessageSelectionBar';
 import type { UiService } from '../../../../../packages/plugin-sdk/src/index.js';
 import type {
   QuickPanelInput,
@@ -70,7 +70,7 @@ import type {
   QuickToolInput,
 } from '../../../../../packages/plugin-sdk/src/workbench-views.js';
 import { openQuickToolPanel } from '../../app/quick-tool-host';
-import { toast } from '../../app/toastStore';
+import { toast } from '../../../../../plugins/shared/toastStore';
 import { activate as activateQuickQa } from '../../../../../plugins/application/quick-qa/ui/index';
 
 const ASSISTANT_TEXT =

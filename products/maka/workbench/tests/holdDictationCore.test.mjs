@@ -24,7 +24,7 @@ import {
   HOLD_DICTATION_MULTI_CLICK_WINDOW_MS,
   createHoldDictationMachine,
   isHoldTargetEligible,
-} from '../app/holdDictationCore.ts';
+} from '../../../../plugins/agent/composer/ui/holdDictationCore.ts';
 
 function fakeTimers() {
   let nextId = 1;

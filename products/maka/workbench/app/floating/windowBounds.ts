@@ -19,9 +19,9 @@
 
 import { host } from 'nsh';
 
-export type DesktopRect = { x: number; y: number; width: number; height: number };
+import type { DesktopRect, WindowBounds } from '../../../../../plugins/shared/windowBoundsTypes';
 
-export type WindowBounds = DesktopRect & { display?: string };
+export type { DesktopRect, WindowBounds };
 
 export function cursorPosition() {
   return host.call<{ x: number; y: number }>('desktop.cursorPosition');

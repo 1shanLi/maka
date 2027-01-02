@@ -19,8 +19,11 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupBakaChatTurns, quietGroupKey } from '../app/bakaQuietRuns.ts';
-import { bakaReplyHeaders, isVisibleBakaMessage } from '../app/bakaTranscriptCore.ts';
+import { groupBakaChatTurns, quietGroupKey } from '../../../../plugins/shared/bakaQuietRuns.ts';
+import {
+  bakaReplyHeaders,
+  isVisibleBakaMessage,
+} from '../../../../plugins/shared/ui/bakaTranscriptCore.ts';
 import {
   firstVisibleBakaGroupHeader,
   isTurnSummaryMergeable,
@@ -28,7 +31,7 @@ import {
   resolveInlineSummaryEmphasis,
   resolveMergedScrollTargetKey,
   resolveMergedSummaryHeaders,
-} from '../app/compactTurnHeaderCore.ts';
+} from '../../../../plugins/agent/conversations/ui/compactTurnHeaderCore.ts';
 
 function bakaMessage(sequence, overrides = {}) {
   return {

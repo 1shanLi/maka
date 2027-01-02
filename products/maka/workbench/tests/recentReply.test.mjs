@@ -19,8 +19,8 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { recentBakaReply } from '../app/messageExportSelectionCore.ts';
-import { recentReplyTarget } from '../app/history.ts';
+import { recentBakaReply } from '../../../../plugins/shared/messageExportSelectionCore.ts';
+import { recentReplyTarget } from '../../../../plugins/shared/ui/history.ts';
 
 test('recent reply ordinals count distinct copyable bodies across reverse pages', () => {
   const reply = (sequence, extra = {}) => ({

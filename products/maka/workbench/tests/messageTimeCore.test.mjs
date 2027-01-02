@@ -26,7 +26,7 @@ import {
   formatMessageTime,
   isValidMessageTimestamp,
   nextDayTickDelay,
-} from '../app/messageTimeCore.ts';
+} from '../../../../plugins/shared/messageTimeCore.ts';
 
 const utc = (y, m, d, h = 0, min = 0, s = 0, ms = 0) => Date.UTC(y, m - 1, d, h, min, s, ms);
 

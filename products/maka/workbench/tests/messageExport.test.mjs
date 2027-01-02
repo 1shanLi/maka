@@ -28,7 +28,7 @@ import {
   exportMermaidTheme,
   parseExportImageTheme,
   resolveExportImageTheme,
-} from '../app/exportImageTheme.ts';
+} from '../../../../plugins/shared/exportImageTheme.ts';
 import {
   buildMessageExportHtml,
   buildSuggestedExportTitle,
@@ -41,7 +41,7 @@ import {
   hasExportableMessages,
   markdownToPlainText,
   sanitizeDownloadFilename,
-} from '../app/messageExport.ts';
+} from '../../../../plugins/shared/messageExport.ts';
 import {
   bakaSelectionId,
   clearMessageExportSelection,
@@ -58,7 +58,7 @@ import {
   parseHistorySelectionId,
   selectOrderedExportables,
   toggleMessageExportSelection,
-} from '../app/messageExportSelectionCore.ts';
+} from '../../../../plugins/shared/messageExportSelectionCore.ts';
 
 const SAMPLE_TS = Date.UTC(2026, 11, 10, 9, 30, 0);
 

@@ -20,7 +20,7 @@
 import { Text, View, cleanup, keymap, mount, signal, windowSize } from 'nsh';
 import type { ComposerViewInput } from '../../../../../packages/plugin-sdk/src/composer-view';
 import { Composer } from '../../../../../plugins/agent/composer/ui/Composer';
-import { currentLocale } from '../../app/locale';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 const compact = () => windowSize().height < 480;

@@ -20,15 +20,22 @@
 import { cleanup, effect, mount, signal, Text, untracked, View, type JSX } from 'nsh';
 import type { ComposerSession } from '../../../../../packages/plugin-sdk/src/composer-view.js';
 import { formatMessage, type QuoteRef } from '../../../../../packages/plugin-sdk/src/index.js';
-import { createCurrentFile, CurrentFile, type CurrentFileModel } from '../../app/CurrentFile';
-import type { Host } from '../../app/host';
-import { registerWorkbenchLocaleRuntime } from '../../app/locale';
-import { StageComposerOutlet, StageFloatingComposer } from '../../app/StageFloatingComposer';
+import {
+  createCurrentFile,
+  CurrentFile,
+  type CurrentFileModel,
+} from '../../../../../plugins/workspace/workspace-files/ui/CurrentFile';
+import type { Host } from '../../../../../plugins/shared/ui/host';
+import { registerWorkbenchLocaleRuntime } from '../../../../../plugins/shared/ui/locale';
+import {
+  StageComposerOutlet,
+  StageFloatingComposer,
+} from '../../../../../plugins/agent/conversations/ui/StageFloatingComposer';
 import type {
   SpreadsheetPageRequest,
   SpreadsheetPreviewOutput,
   SpreadsheetPreviewReady,
-} from '../../app/viewers/SpreadsheetView';
+} from '../../../../../plugins/workspace/workspace-files/ui/viewers/SpreadsheetView';
 import en from '../../locales/en.json' with { type: 'json' };
 
 const messages = en as Record<string, string>;

@@ -26,12 +26,12 @@ import {
   formatQuietTurnLabel,
   groupBakaChatTurns,
   quietGroupKey,
-} from '../app/bakaQuietRuns.ts';
-import { formatDuration } from '../app/duration.ts';
+} from '../../../../plugins/shared/bakaQuietRuns.ts';
+import { formatDuration } from '../../../../plugins/shared/duration.ts';
 import {
   buildTurnNavigationItems,
   resolveLoadedNavigationAnchorKey,
-} from '../app/turnNavigationCore.ts';
+} from '../../../../plugins/shared/ui/turnNavigationCore.ts';
 
 function quietSlice(turnKey, overrides = {}) {
   return {

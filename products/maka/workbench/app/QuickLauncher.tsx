@@ -43,17 +43,23 @@ import {
   type ScrollRef,
   type Signal,
 } from 'nsh';
-import { WorkbenchInput as Input } from './WorkbenchInput';
+import { WorkbenchInput as Input } from '../../../../plugins/shared/ui/WorkbenchInput';
 import { supportsLauncherCommand, watchLauncherCommand } from './launcherCommand';
-import { registerQuickToolsShortcutReconciler } from './quickToolsSettingsBus';
+import { registerQuickToolsShortcutReconciler } from '../../../../plugins/shared/quickToolsSettingsBus';
 import { createShortcutCoordinator, type ShortcutBindingTarget } from './quickToolsSettingsCore';
-import { inputEditor } from './ComposerEditor';
-import { attachDictation, DictationLivePreview } from './InlineDictation';
-import { realtime } from './bakaRealtime';
+import { inputEditor } from '../../../../plugins/shared/ui/ComposerEditor';
+import {
+  attachDictation,
+  DictationLivePreview,
+} from '../../../../plugins/agent/composer/ui/InlineDictation';
+import { realtime } from '../../../../plugins/shared/ui/bakaRealtime';
 import { holdDictation, holdDictationWindowContext } from './holdDictation';
-import { dictationPreferences, supportsDictation } from './dictationPreferences';
+import {
+  dictationPreferences,
+  supportsDictation,
+} from '../../../../plugins/shared/ui/dictationPreferences';
 import { InlineCallout, Toaster } from './Feedback';
-import { useLocalDayClock } from './localDayClock';
+import { useLocalDayClock } from '../../../../plugins/shared/ui/localDayClock';
 import { rememberInput, historyAtSelection, shouldRememberQuery } from './quick-input-history';
 import {
   clearUnavailableQuickToolSurfaces,
@@ -85,10 +91,10 @@ import {
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
 import { matchOf } from '../../../../plugins/shared/quick-search';
 import { Icon } from './Icon';
-import { loadDraft, saveDraft, type Output } from './host';
+import { loadDraft, saveDraft, type Output } from '../../../../plugins/shared/ui/host';
 import { createNavigationGuard, stageBakaDraft } from './quick-baka-draft';
-import { roomResult } from './roomMessage';
-import { getToastStore } from './toastStore';
+import { roomResult } from '../../../../plugins/shared/ui/roomMessage';
+import { getToastStore } from '../../../../plugins/shared/toastStore';
 import { hasComposerContent } from '../../../../packages/plugin-sdk/src/composer-view.js';
 import {
   MakaMark,
@@ -101,11 +107,11 @@ import {
   QuickSectionTitle,
   quickBarStyle,
   quickInputStyle,
-} from './QuickBar';
-import { tr } from './locale';
-import { SettingsButton } from './SettingsPage';
+} from '../../../../plugins/shared/ui/QuickBar';
+import { tr } from '../../../../plugins/shared/ui/locale';
+import { SettingsButton } from '../../../../plugins/shared/ui/SettingsKit';
 import { realtimeConflict, toolStoragePath, type ToolEntry } from './QuickCommands';
-import { entryMatch, sameShortcut } from './quick-commands';
+import { entryMatch, sameShortcut } from '../../../../plugins/shared/quick-commands';
 import { inlineScopeKeywords, isEntryScopeable, matchScopePrefix } from './quick-scope';
 import {
   applyFallbackPrefs,
@@ -142,11 +148,11 @@ import {
   recommended,
   type Usage,
   type UsageContext,
-} from './quick-results';
-import { errorText, renderText } from './text';
-import { inputSourcePreferences } from './inputSourcePreferences';
-import { shouldSuppressTrayLauncherReopen } from './trayMenuCore';
-import type { TrayLauncherToggleOptions } from './trayMenuPreferences';
+} from '../../../../plugins/shared/quick-results';
+import { errorText, renderText } from '../../../../plugins/shared/ui/text';
+import { inputSourcePreferences } from '../../../../plugins/shared/ui/inputSourcePreferences';
+import { shouldSuppressTrayLauncherReopen } from '../../../../plugins/settings/settings/ui/trayMenuCore';
+import type { TrayLauncherToggleOptions } from '../../../../plugins/settings/settings/ui/trayMenuPreferences';
 import {
   Button,
   FONT_SIZES,

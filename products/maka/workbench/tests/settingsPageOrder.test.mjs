@@ -25,7 +25,7 @@ import {
   DEFAULT_SETTINGS_PAGE_ORDER,
   groupSettingsPages,
   sortSettingsPages,
-} from '../app/settingsPageOrder.ts';
+} from '../../../../plugins/settings/settings/ui/settingsPageOrder.ts';
 
 const bundled = await esbuild.build({
   stdin: {

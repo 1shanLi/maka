@@ -18,7 +18,7 @@
  */
 
 import { lifecycle, mount, Text } from 'nsh';
-import { messageTime, useLocalDayClock } from '../../app/localDayClock';
+import { messageTime, useLocalDayClock } from '../../../../../plugins/shared/ui/localDayClock';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
 
 const DEC_12_0030 = Date.UTC(2026, 11, 12, 0, 30);

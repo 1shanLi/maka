@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeRoomMember, searchRoomAgents } from '../app/roomMembership.ts';
+import {
+  changeRoomMember,
+  searchRoomAgents,
+} from '../../../../plugins/shared/ui/roomMembership.ts';
 
 const session = { id: 'agent', revision: 7, title: 'Builder', labels: ['code'] };
 const remote = { kind: 'add', rootId: 'source', session };

@@ -23,8 +23,8 @@ import {
   appendDistinctDraftQuotes,
   appendDraftQuote,
 } from '../../../../plugins/agent/conversations/ui/sendReceipt.ts';
-import { spreadsheetColumnName } from '../app/viewers/spreadsheet.ts';
-import { parseCsvText } from '../app/viewers/csvParser.ts';
+import { spreadsheetColumnName } from '../../../../plugins/workspace/workspace-files/ui/viewers/spreadsheet.ts';
+import { parseCsvText } from '../../../../plugins/workspace/workspace-files/ui/viewers/csvParser.ts';
 import {
   buildDocxQuote,
   buildPdfQuote,
@@ -35,7 +35,7 @@ import {
   extractEditorSelection,
   selectionQuoteSource,
   workbookRange,
-} from '../app/stageFileQuote.ts';
+} from '../../../../plugins/workspace/workspace-files/ui/stageFileQuote.ts';
 
 test('extractEditorSelection handles single-line, multi-line, backward, CRLF, and dedent', () => {
   const doc = 'line0\r\n    function alpha() {\r\n      return 42;\r\n    }\r\nline4';

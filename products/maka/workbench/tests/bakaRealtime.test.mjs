@@ -22,10 +22,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
-import * as quickCommands from '../app/quick-commands.ts';
+import * as quickCommands from '../../../../plugins/shared/quick-commands.ts';
 
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('../app/bakaRealtime.ts', import.meta.url))],
+  entryPoints: [
+    fileURLToPath(new URL('../../../../plugins/shared/ui/bakaRealtime.ts', import.meta.url)),
+  ],
   format: 'cjs',
   tsconfigRaw: {},
   write: false,
@@ -173,13 +175,13 @@ async function createDesktopRuntime({
         },
       }),
     },
-    './settingsReply': { settingsValue: (reply) => reply },
-    './quick-commands': quickCommands,
+    '../settingsReply': { settingsValue: (reply) => reply },
+    '../quick-commands': quickCommands,
     './locale': {
       currentLocale: () => locale,
       tr: (text, args) => (args ? text.replace('{reason}', args.reason) : text),
     },
-    './toastStore': {
+    '../toastStore': {
       toast: {
         show: (item) => toasts.push(item),
       },

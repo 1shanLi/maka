@@ -167,7 +167,9 @@ before(async () => {
     hooks.deregister();
     delete globalThis.__makaExternalAgentTestNsh;
   };
-  ({ createExternalAgentSettings } = await import('../app/externalAgentSettingsState.ts'));
+  ({ createExternalAgentSettings } = await import(
+    '../../../../plugins/settings/settings/ui/externalAgentSettingsState.ts'
+  ));
 });
 
 after(() => {

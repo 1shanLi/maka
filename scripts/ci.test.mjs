@@ -1650,41 +1650,57 @@ test('shared history and Room changes select iOS without selecting it for unrela
     });
     return plan.suites.root?.filter ?? '';
   };
-  const selectsIos = (file) =>
-    rootFilter('products/maka/workbench/app/' + file).includes('package(=maka-ios-shell)');
-  assert.ok(selectsIos('agentLoader.ts'));
-  assert.ok(selectsIos('bakaChoicesCore.ts'));
-  assert.ok(selectsIos('history.ts'));
-  assert.ok(
-    rootFilter('plugins/shared/queueOrder.ts').includes('package(=maka-ios-shell)'),
-    'plugins/shared/queueOrder.ts must select maka-ios-shell',
-  );
-  assert.ok(selectsIos('roomMessage.ts'));
-  assert.ok(selectsIos('skillTokenText.ts'));
-  assert.ok(selectsIos('streamPacing.ts'));
+  const selectsIos = (path) => rootFilter(path).includes('package(=maka-ios-shell)');
   for (const sharedPath of [
+    'plugins/shared/bakaChoicesCore.ts',
+    'plugins/shared/bakaQuietRuns.ts',
+    'plugins/shared/citationOffsets.ts',
     'plugins/shared/composerCommands.ts',
+    'plugins/shared/composerCompletionSyntax.ts',
+    'plugins/shared/composerUsageSummary.ts',
     'plugins/shared/duration.ts',
     'plugins/shared/modelGroupingCore.ts',
+    'plugins/shared/pathUtils.ts',
+    'plugins/shared/pluginGrouping.ts',
+    'plugins/shared/pluginLifecycle.ts',
+    'plugins/shared/promptHistory.ts',
     'plugins/shared/queueOrder.ts',
+    'plugins/shared/roleSettingsCore.ts',
     'plugins/shared/sessionNesting.ts',
+    'plugins/shared/spec/engineeringCore.ts',
+    'plugins/shared/spec/names.ts',
+    'plugins/shared/spec/sort.ts',
+    'plugins/shared/spec/sourceRefCore.ts',
     'plugins/shared/streamPacing.ts',
+    'plugins/shared/thinkingSummary.ts',
+    'plugins/shared/timelineMarksCore.ts',
+    'plugins/shared/ui/BakaAvatarArt.tsx',
     'plugins/shared/ui/agentLoader.ts',
+    'plugins/shared/ui/automationsCore.ts',
     'plugins/shared/ui/bakaAppearance.ts',
+    'plugins/shared/ui/bakaAvatarMotion.ts',
+    'plugins/shared/ui/bakaAvatarState.ts',
     'plugins/shared/ui/bakaTranscriptCore.ts',
     'plugins/shared/ui/bakaWorkbenchCore.ts',
     'plugins/shared/ui/history.ts',
     'plugins/shared/ui/modelSelectionCore.ts',
     'plugins/shared/ui/roomMessage.ts',
+    'plugins/shared/ui/roomSpacesCore.ts',
     'plugins/shared/ui/skillTokenText.ts',
+    'plugins/shared/ui/spec/charts.tsx',
+    'plugins/shared/ui/spec/codeHighlight.ts',
+    'plugins/shared/ui/spec/engineering.tsx',
+    'plugins/shared/ui/spec/runtime.tsx',
+    'plugins/shared/ui/spec/session.ts',
+    'plugins/shared/ui/spec/surface.tsx',
     'plugins/shared/ui/text-value.ts',
+    'plugins/shared/usageLimitsPresentation.ts',
+    'plugins/shared/usageLimitsReading.ts',
   ]) {
-    assert.ok(
-      rootFilter(sharedPath).includes('package(=maka-ios-shell)'),
-      'expected mobile CI selection for ' + sharedPath,
-    );
+    assert.ok(selectsIos(sharedPath), 'expected mobile CI selection for ' + sharedPath);
   }
-  assert.equal(selectsIos('Conversation.tsx'), false);
+  assert.equal(selectsIos('plugins/agent/conversations/ui/Conversation.tsx'), false);
+  assert.equal(selectsIos('products/maka/workbench/app/Workbench.tsx'), false);
   assert.deepEqual(
     parseYamlEventPaths(
       [
@@ -1734,14 +1750,14 @@ test('shared history and Room changes select iOS without selecting it for unrela
       ),
   );
   assert.deepEqual(shared, suiteShared, 'mobile workflows and suites.mjs shared TS inputs');
-  for (const file of [
-    'bakaChoicesCore.ts',
-    'bakaTranscriptCore.ts',
-    'modelGroupingCore.ts',
-    'modelSelectionCore.ts',
-    'roleSettingsCore.ts',
+  for (const path of [
+    'plugins/shared/bakaChoicesCore.ts',
+    'plugins/shared/ui/bakaTranscriptCore.ts',
+    'plugins/shared/modelGroupingCore.ts',
+    'plugins/shared/ui/modelSelectionCore.ts',
+    'plugins/shared/roleSettingsCore.ts',
   ]) {
-    assert.ok(shared.has('products/maka/workbench/app/' + file), 'missing mobile input: ' + file);
+    assert.ok(shared.has(path), 'missing mobile input: ' + path);
   }
   for (const path of shared) {
     assert.ok(!path.includes('*'), 'Unexpected shared TS wildcard: ' + path);
@@ -1829,12 +1845,12 @@ test('iOS PR workflow validates optional packaging without releasing an IPA', ()
   }
   for (const input of [
     'scripts/rust/package-ios-live-activity.mjs',
-    'products/maka/workbench/app/roleSettingsCore.ts',
-    'products/maka/workbench/app/roomMessage.ts',
+    'plugins/shared/roleSettingsCore.ts',
+    'plugins/shared/ui/roomMessage.ts',
     'plugins/shared/userMessagePreview.ts',
-    'products/maka/workbench/app/messageExportSelectionCore.ts',
-    'products/maka/workbench/app/agentLoader.ts',
-    'products/maka/workbench/app/streamPacing.ts',
+    'plugins/shared/messageExportSelectionCore.ts',
+    'plugins/shared/ui/agentLoader.ts',
+    'plugins/shared/streamPacing.ts',
     '.github/workflows/ios-ipa.yml',
   ]) {
     assert.ok(pushInputs.includes(input), `push: ${input}`);
@@ -1946,10 +1962,9 @@ test('Android APK workflow narrows pull_request paths to Android-dependent crate
     'plugins/shared/ServerEnrollmentForm.tsx',
     'plugins/shared/makaServer.ts',
     'plugins/shared/queueOrder.ts',
-    'products/maka/workbench/app/bakaChoicesCore.ts',
-    'products/maka/workbench/app/roleSettingsCore.ts',
-    'products/maka/workbench/app/roomSpacesCore.ts',
-    'products/maka/workbench/app/workerProgress.ts',
+    'plugins/shared/bakaChoicesCore.ts',
+    'plugins/shared/roleSettingsCore.ts',
+    'plugins/shared/ui/roomSpacesCore.ts',
     'scripts/rust/package-android.mjs',
     'scripts/rust/package-android.test.mjs',
     '.github/workflows/android-apk.yml',

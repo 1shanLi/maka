@@ -47,17 +47,24 @@ import {
   type ResolvedTheme,
 } from '@maka-agent/ui';
 import type { UiContributionRef, UiToolkit } from '@maka-agent/plugin-sdk';
-import { appearance } from '../../app/appearance';
+import { appearance } from '../../../../../plugins/shared/ui/appearance';
 import { Icon, isIconName } from '../../app/Icon';
 import {
   SettingsAnchor,
   SettingsAnchorProvider,
   type AnchorRequest,
-} from '../../app/SettingsAnchor';
-import { SettingsRow, SettingsSection, settingsColumnStyle } from '../../app/SettingsPage';
-import { SettingsPreset, SettingsPresetGrid } from '../../app/SettingsPreset';
-import { RootUiSettings } from '../../app/RootUiSettings';
-import type { RootUiSettingsOwner } from '../../app/rootUiSettingsState';
+} from '../../../../../plugins/shared/ui/SettingsAnchor';
+import {
+  SettingsRow,
+  SettingsSection,
+  settingsColumnStyle,
+} from '../../../../../plugins/shared/ui/SettingsKit';
+import {
+  SettingsPreset,
+  SettingsPresetGrid,
+} from '../../../../../plugins/settings/settings/ui/SettingsPreset';
+import { RootUiSettings } from '../../../../../plugins/settings/settings/ui/RootUiSettings';
+import type { RootUiSettingsOwner } from '../../../../../plugins/settings/settings/ui/rootUiSettingsState';
 import {
   ChannelAccountActions,
   ChannelTestBanner,

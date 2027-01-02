@@ -20,7 +20,7 @@
 import { cleanup, computed, effect, keymap, platform, signal, Text, untracked, View } from 'nsh';
 import { host as native } from 'maka/host';
 import { Icon, type IconName } from '../Icon';
-import { WorkbenchInput } from '../WorkbenchInput';
+import { WorkbenchInput } from '../../../../../plugins/shared/ui/WorkbenchInput';
 import {
   Button,
   FONT_SIZES,
@@ -30,8 +30,8 @@ import {
   useResolvedTheme,
   withAlpha,
 } from '@maka-agent/ui';
-import { tr } from '../locale';
-import { isCallTextActive, realtime } from '../bakaRealtime';
+import { tr } from '../../../../../plugins/shared/ui/locale';
+import { isCallTextActive, realtime } from '../../../../../plugins/shared/ui/bakaRealtime';
 import {
   confirmSend,
   dismissSend,
@@ -43,13 +43,19 @@ import {
   saveDraft,
   useHost,
   type Output,
-} from '../host';
-import { roomResult } from '../roomMessage';
-import { dictationPreferences, supportsDictation } from '../dictationPreferences';
-import { localizeDictationError } from '../InlineDictation';
-import { controlRadius } from './FloatingOverlayController';
+} from '../../../../../plugins/shared/ui/host';
+import { roomResult } from '../../../../../plugins/shared/ui/roomMessage';
+import {
+  dictationPreferences,
+  supportsDictation,
+} from '../../../../../plugins/shared/ui/dictationPreferences';
+import { localizeDictationError } from '../../../../../plugins/agent/composer/ui/InlineDictation';
+import { controlRadius } from '../../../../../plugins/shared/ui/floating/FloatingOverlayController';
 import { createRelayJournal } from './relayJournal';
-import { reportClipboardError, writeClipboardText } from '../MessageCopy';
+import {
+  reportClipboardError,
+  writeClipboardText,
+} from '../../../../../plugins/shared/ui/MessageCopy';
 import { createRelay, steerSelection, stopRelay, type RelayState, type Editor } from './voiceRelay';
 
 const singleLineText = { numberOfLines: 1, textOverflow: 'ellipsis' } as const;

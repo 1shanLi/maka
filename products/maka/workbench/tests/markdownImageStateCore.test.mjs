@@ -25,7 +25,7 @@ import {
   onMarkdownImageReadFailure,
   onMarkdownImageReadStart,
   onMarkdownImageReadSuccess,
-} from '../app/markdownImageStateCore.ts';
+} from '../../../../plugins/shared/markdownImageStateCore.ts';
 
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

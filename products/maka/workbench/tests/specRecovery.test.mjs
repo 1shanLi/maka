@@ -27,7 +27,7 @@ import {
   specReplyExcerpt,
   splitSpecMarkdown,
   summarizeSpecErrorReason,
-} from '../app/spec/session.ts';
+} from '../../../../plugins/shared/ui/spec/session.ts';
 
 const text = { type: 'Text', props: { text: 'done' }, children: [] };
 const json = JSON.stringify({ root: 'x', elements: { x: text } });

@@ -28,11 +28,11 @@ import {
   roomSeatId,
   roomOwnerLabel,
   type RoomLink,
-} from '../../../../workbench/app/roomMessage';
+} from '../../../../../../plugins/shared/ui/roomMessage';
 import { formatCompactTime } from '../../../../../../plugins/shared/makaServer';
 import { createTextCopy } from '../../copyText';
 import { currentLocale, tr } from '../../locale';
-import { formatMessageTime } from '../../../../workbench/app/messageTimeCore';
+import { formatMessageTime } from '../../../../../../plugins/shared/messageTimeCore';
 import type { createConversationController } from '../../state/chat';
 import { activeHostInfo, showToast } from '../../state/hostPool';
 import { archivableGuestAgent } from '../../state/roomInvite';

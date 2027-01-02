@@ -29,25 +29,25 @@ import type {
   RecallAnchor,
   RoomWorkspaceInput,
 } from '../../../../packages/plugin-sdk/src/workbench-views.js';
-import type { RoomComposerPromptAction } from '../../../../products/maka/workbench/app/RoomComposer';
-import { createWindowForeground } from '../../../../products/maka/workbench/app/activation';
-import { createRoomWorkspace } from '../../../../products/maka/workbench/app/RoomWorkspace';
-import { whenSessionScrollIdle } from '../../../../products/maka/workbench/app/sessionScrollPosition';
+import type { RoomComposerPromptAction } from './RoomComposer';
+import { createWindowForeground } from './activation';
+import { createRoomWorkspace } from './RoomWorkspace';
+import { whenSessionScrollIdle } from './sessionScrollPosition';
 import {
-  workbenchLayout,
   canDockPreview,
   createPreviewDialog,
-} from '../../../../products/maka/workbench/app/Workbench';
-import { draftWriteQueue } from '../../../../products/maka/workbench/app/draftWriteQueue';
+  workbenchLayout,
+} from '../../../shared/ui/workbenchLayout';
+import { draftWriteQueue } from './draftWriteQueue';
 import { HostProvider, type Host } from '../../../shared/ui/host';
-import { ImageViewer } from '../../../../products/maka/workbench/app/ImageViewer';
+import { ImageViewer } from '../../../shared/ui/ImageViewer';
 import { tr } from '../../../shared/ui/locale';
-import { createResources } from '../../../../products/maka/workbench/app/stage/resources';
+import { createResources } from '../../../workspace/workspace-files/ui/stage/resources';
 import {
   bindStageShortcuts,
   ResourcePane,
   StageOverlays,
-} from '../../../../products/maka/workbench/app/stage/ResourcePane';
+} from '../../../workspace/workspace-files/ui/stage/ResourcePane';
 
 export type RoomSidePaneHandle = Pick<
   ConversationSessionHandle,

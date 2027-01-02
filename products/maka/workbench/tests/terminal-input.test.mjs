@@ -19,7 +19,10 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { controlQueue, mouseAction } from '../app/terminalInput.ts';
+import {
+  controlQueue,
+  mouseAction,
+} from '../../../../plugins/workspace/workspace-files/ui/terminalInput.ts';
 
 test('control batches never pull a resize ahead of earlier input or mix raw input and actions', () => {
   const queue = controlQueue();

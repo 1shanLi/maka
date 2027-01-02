@@ -23,13 +23,17 @@ import test from 'node:test';
 import {
   SIDEBAR_PREFERENCES_STORAGE_KEY,
   loadSidebarPreferencesFromStorage,
-} from '../app/sidebarPreferencesCore.ts';
+} from '../../../../plugins/shared/sidebarPreferencesCore.ts';
 import {
   COMPOSER_HINTS_STORAGE_KEY,
   createCapabilityHintStore,
-} from '../app/composerCapabilityHints.ts';
-import { migrateChoices } from '../app/quick-commands.ts';
-import { createUsagePersistence, migrateUsage, parseUsage } from '../app/quick-results.ts';
+} from '../../../../plugins/agent/conversations/ui/composerCapabilityHints.ts';
+import { migrateChoices } from '../../../../plugins/shared/quick-commands.ts';
+import {
+  createUsagePersistence,
+  migrateUsage,
+  parseUsage,
+} from '../../../../plugins/shared/quick-results.ts';
 
 function makeMemoryStorage(initial = {}) {
   const data = new Map(Object.entries(initial));

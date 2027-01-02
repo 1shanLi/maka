@@ -26,13 +26,13 @@ import type {
   UiContributionRef,
   UiRuntime,
 } from '../../../../../packages/plugin-sdk/src/index.js';
-import { HostProvider, type Host } from '../../app/host';
-import { currentLocale, tr } from '../../app/locale';
+import { HostProvider, type Host } from '../../../../../plugins/shared/ui/host';
+import { currentLocale, tr } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { viewRuntimeContext } from '../../app/plugins/viewContext';
-import { WORKSPACE_FILES_PACKAGE_ID } from '../../app/stage/launchpadCore';
-import { ResourcePane } from '../../app/stage/ResourcePane';
-import { createResources } from '../../app/stage/resources';
+import { viewRuntimeContext } from '../../../../../plugins/agent/conversations/ui/plugins/viewContext';
+import { WORKSPACE_FILES_PACKAGE_ID } from '../../../../../plugins/workspace/workspace-files/ui/stage/launchpadCore';
+import { ResourcePane } from '../../../../../plugins/workspace/workspace-files/ui/stage/ResourcePane';
+import { createResources } from '../../../../../plugins/workspace/workspace-files/ui/stage/resources';
 import {
   FONT_SIZES,
   FONT_WEIGHTS,

@@ -19,11 +19,11 @@
 
 import { cleanup, mount, signal, Storage, Text, View } from 'nsh';
 import { Button } from 'nsh/base';
-import { currentLocale } from '../../app/locale';
+import { currentLocale } from '../../../../../plugins/shared/ui/locale';
 import { installWorkbenchLocaleCatalog } from '../../app/localeCatalog';
-import { createPermissionSettings } from '../../app/permissionSettingsState';
-import { SystemPermissionSettings } from '../../app/SystemPermissionSettings';
-import { AUTO_COPY_APP_PATH_STORAGE_KEY } from '../../app/systemPermissionsCore';
+import { createPermissionSettings } from '../../../../../plugins/settings/settings/ui/permissionSettingsState';
+import { SystemPermissionSettings } from '../../../../../plugins/settings/settings/ui/SystemPermissionSettings';
+import { AUTO_COPY_APP_PATH_STORAGE_KEY } from '../../../../../plugins/shared/systemPermissionsCore';
 
 type Scenario = 'local' | 'host-only' | 'desktop-error' | 'remote' | 'unbundled';
 

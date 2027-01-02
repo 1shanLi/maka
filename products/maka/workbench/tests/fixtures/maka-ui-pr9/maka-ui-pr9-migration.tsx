@@ -75,12 +75,15 @@ import type {
 } from '../../../../../../plugins/application/notes/ui/store';
 import type { ParsedMarkdownTask } from '../../../../../../plugins/shared/noteTasks.ts';
 import { AttachmentPicker } from '../../../../web-nsh/src/webComponents';
-import { BrandIcon } from '../../../app/BrandIcon';
-import { CodeBlockAction, codeBlockStyles } from '../../../app/codeBlockLook';
+import { BrandIcon } from '../../../../../../plugins/shared/ui/BrandIcon';
+import {
+  CodeBlockAction,
+  codeBlockStyles,
+} from '../../../../../../plugins/shared/ui/codeBlockLook';
 import { Icon, isIconName } from '../../../app/Icon';
-import { PluginIcon } from '../../../app/PluginIcon';
-import { ProfileAvatar } from '../../../app/ProfileAvatar';
-import { SourceText } from '../../../app/SourceText';
+import { PluginIcon } from '../../../../../../plugins/settings/settings/ui/PluginIcon';
+import { ProfileAvatar } from '../../../../../../plugins/shared/ui/ProfileAvatar';
+import { SourceText } from '../../../../../../plugins/shared/ui/SourceText';
 
 type PresetMode = 'light' | 'dark' | 'paper-mixed' | 'high-contrast';
 
