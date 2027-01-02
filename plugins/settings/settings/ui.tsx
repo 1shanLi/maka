@@ -297,6 +297,7 @@ export const activate: UiModule<JSX.Element>['activate'] = (context) => {
       if (connections.page() === 'connection' && connections.selectedExternal() === runtime)
         connections.reset();
     },
+    isLocalHost,
   );
   const imageGeneration = createImageGenerationSettings(
     host,

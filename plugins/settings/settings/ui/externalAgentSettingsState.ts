@@ -240,6 +240,7 @@ export function createExternalAgentSettings(
   operations: SettingsOperations,
   active: () => boolean,
   onEnabled?: (runtime: string) => void,
+  localHost = false,
 ) {
   const configuration = signal<{ basis: Basis; current: boolean } | null>(null);
   const basis = () => {
@@ -1122,6 +1123,7 @@ export function createExternalAgentSettings(
     if (active()) void load(false);
   };
   return {
+    localHost,
     basis,
     catalog,
     failure,

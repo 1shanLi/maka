@@ -110,3 +110,36 @@ export function shouldResetConnectionTest(patch: {
     patch.executable !== undefined || patch.argsText !== undefined || patch.envText !== undefined
   );
 }
+
+export type CliInstall = { executable: string; command: string };
+
+/** `irm` and `iex` exist only in PowerShell; calling it by name also works from Command Prompt. */
+function windowsInstall(script: string) {
+  return `powershell -ExecutionPolicy ByPass -c "irm ${script} | iex"`;
+}
+
+const CLI_INSTALLS: Record<string, { executable: string; windows: string; unix: string }> = {
+  claude: {
+    executable: 'claude',
+    windows: windowsInstall('https://claude.ai/install.ps1'),
+    unix: 'curl -fsSL https://claude.ai/install.sh | bash',
+  },
+  codex: {
+    executable: 'codex',
+    windows: windowsInstall('https://chatgpt.com/codex/install.ps1'),
+    unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+  },
+  antigravity: {
+    executable: 'agy',
+    windows: windowsInstall('https://antigravity.google/cli/install.ps1'),
+    unix: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+  },
+};
+
+export function cliInstall(runtime: string, os: string): CliInstall | null {
+  const install = Object.hasOwn(CLI_INSTALLS, runtime) ? CLI_INSTALLS[runtime]! : null;
+  if (!install) return null;
+  const { executable, windows, unix } = install;
+  if (os === 'windows') return { executable, command: windows };
+  return os === 'macos' || os === 'linux' ? { executable, command: unix } : null;
+}

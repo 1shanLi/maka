@@ -19,9 +19,10 @@
 
 import { SettingsAnchor } from '../../../shared/ui/SettingsAnchor';
 import { BrandIcon } from '../../../shared/ui/BrandIcon';
-import { computed, inputAction, platform, Text, View } from 'nsh';
+import { cleanup, computed, inputAction, platform, signal, Text, View } from 'nsh';
 import type { AgentExternalRuntime } from '../../../../packages/plugin-sdk/src/generated/runtime';
 import {
+  cliInstall,
   filterAcpCandidates,
   formatConnectedAcpSummary,
   needsAcpExecutionConsent,
@@ -32,9 +33,14 @@ import type { ExternalAgentSettingsOwner } from './externalAgentSettingsState';
 import { InlineCallout } from '../../../shared/ui/FeedbackKit';
 import { InlineSkeletonLine, SettingsSkeleton } from '../../../shared/ui/Loading';
 import { tr } from '../../../shared/ui/locale';
+import { reportClipboardError, writeClipboardText } from '../../../shared/ui/MessageCopy';
 import {
+  FONT_SIZES,
+  IconButton,
   proportionalLineHeight,
   resolveSurfaceStatusForeground,
+  resolveWellSurfaceLevel,
+  Surface,
   useResolvedTheme,
   UiIcon,
 } from '@maka-agent/ui';
@@ -73,6 +79,68 @@ function attention(value: AgentExternalRuntime) {
   return tr('Models unavailable');
 }
 
+/** A remote Host may run another OS, which the client cannot see, so only the local one gets a command. */
+function missingCli(owner: ExternalAgentSettingsOwner, id: string) {
+  return owner.localHost && owner.status(id)?.installation.kind === 'not_found'
+    ? cliInstall(id, platform.os)
+    : null;
+}
+
+function InstallCommand(props: { command: string }) {
+  const theme = () => useResolvedTheme();
+  const terminal = platform.idiom === 'terminal';
+  const copied = signal(false);
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(reset));
+  const copy = async () => {
+    try {
+      await writeClipboardText(props.command);
+      copied.set(true);
+      clearTimeout(reset);
+      reset = setTimeout(() => copied.set(false), 1500);
+    } catch (reason) {
+      reportClipboardError(reason);
+    }
+  };
+  return (
+    <Surface
+      variant="well"
+      radius={8}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: terminal ? 0 : 8,
+        paddingLeft: 10,
+        paddingRight: 4,
+        paddingVertical: terminal ? 0 : 4,
+      }}
+    >
+      <Text
+        style={[
+          {
+            flex: 1,
+            minWidth: 0,
+            fontFamily: 'monospace',
+            fontSize: FONT_SIZES.small,
+            lineHeight: proportionalLineHeight(FONT_SIZES.small, theme().terminal),
+            color: theme().surfaces[resolveWellSurfaceLevel(theme())].foregrounds.text,
+          },
+          { userSelect: 'text' },
+        ]}
+      >
+        {props.command}
+      </Text>
+      <IconButton
+        size="sm"
+        label={tr('Copy command')}
+        icon={copied() ? 'check' : 'copy'}
+        onPress={() => void copy()}
+      />
+    </Surface>
+  );
+}
+
 function runtimeDescription(owner: ExternalAgentSettingsOwner, id: string, enabled: boolean) {
   if (!enabled) return tr('Disabled');
   const status = owner.status(id);
@@ -81,8 +149,15 @@ function runtimeDescription(owner: ExternalAgentSettingsOwner, id: string, enabl
       ? tr('Choose a workspace to check status')
       : undefined;
   }
-  if (status.installation.kind === 'not_found')
-    return tr('Install and sign in using the native CLI.');
+  if (status.installation.kind === 'not_found') {
+    const install = missingCli(owner, id);
+    return install
+      ? tr(
+          'Install the command-line version (separate from the desktop app), run {command} to sign in, then quit and reopen Maka.',
+          { command: install.executable },
+        )
+      : tr('Install and sign in using the native CLI.');
+  }
   if (status.installation.kind === 'unsupported' || status.installation.kind === 'error')
     return status.installation.detail;
   if (status.authentication.kind === 'unauthenticated')
@@ -171,6 +246,7 @@ export function ExternalAgentSection(props: {
                 const supportsUsage = () =>
                   runtime().enabled &&
                   (runtime().usageLimits || !!owner.status(runtime().id)?.usageLimits);
+                const install = () => (runtime().enabled ? missingCli(owner, runtime().id) : null);
                 return (
                   <SettingsSwitch
                     label={runtime().name}
@@ -203,15 +279,20 @@ export function ExternalAgentSection(props: {
                       </If>
                     }
                     below={
-                      <If when={supportsUsage()}>
-                        <UsageLimits
-                          target={() => ({
-                            kind: 'external',
-                            runtime: runtime().id,
-                            sourceName: runtime().name,
-                          })}
-                        />
-                      </If>
+                      <>
+                        <If when={install()}>
+                          {(value) => <InstallCommand command={value().command} />}
+                        </If>
+                        <If when={supportsUsage() && !install()}>
+                          <UsageLimits
+                            target={() => ({
+                              kind: 'external',
+                              runtime: runtime().id,
+                              sourceName: runtime().name,
+                            })}
+                          />
+                        </If>
+                      </>
                     }
                     checked={runtime().enabled}
                     disabled={owner.disabled()}

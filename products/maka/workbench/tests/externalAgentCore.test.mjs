@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   canUseAcpCandidate,
+  cliInstall,
   connectionTestFromOutcome,
   filterAcpCandidates,
   formatConnectedAcpSummary,
@@ -185,4 +186,15 @@ test('shouldResetConnectionTest reacts only to command, args, and env edits', ()
   assert.equal(shouldResetConnectionTest({ name: 'renamed' }), false);
   assert.equal(shouldResetConnectionTest({ enabled: false }), false);
   assert.equal(shouldResetConnectionTest({ acknowledged: true }), false);
+});
+
+test('cliInstall offers the command of a known OS for built-in agents only', () => {
+  for (const runtime of ['claude', 'codex', 'antigravity']) {
+    assert.match(cliInstall(runtime, 'windows').command, /^powershell .*install\.ps1/);
+    assert.match(cliInstall(runtime, 'macos').command, /install\.sh/);
+    assert.match(cliInstall(runtime, 'linux').command, /install\.sh/);
+    assert.equal(cliInstall(runtime, 'web'), null);
+  }
+  for (const runtime of ['my-acp-agent', 'constructor'])
+    assert.equal(cliInstall(runtime, 'windows'), null);
 });

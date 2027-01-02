@@ -1601,6 +1601,7 @@
   "Inspecting workspaces…": "작업 공간 검사 중…",
   "Install": "설치",
   "Install and sign in using the native CLI.": "네이티브 CLI로 설치하고 로그인하세요.",
+  "Install the command-line version (separate from the desktop app), run {command} to sign in, then quit and reopen Maka.": "명령줄 버전(데스크톱 앱과 별도)을 설치하고 {command}을(를) 실행해 로그인한 다음, Maka를 종료하고 다시 여세요.",
   "Install location": "설치 위치",
   "Install plugin from URL": "URL에서 플러그인 설치",
   "Install plugin from source": "소스에서 플러그인 설치",

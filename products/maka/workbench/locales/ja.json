@@ -1601,6 +1601,7 @@
   "Inspecting workspaces…": "ワークスペースを確認中…",
   "Install": "インストール",
   "Install and sign in using the native CLI.": "ネイティブ CLI でインストールしてサインインしてください。",
+  "Install the command-line version (separate from the desktop app), run {command} to sign in, then quit and reopen Maka.": "コマンドライン版（デスクトップアプリとは別）をインストールし、{command} を実行してサインインしてから、Maka を終了して開き直してください。",
   "Install location": "インストール先",
   "Install plugin from URL": "URL からプラグインをインストール",
   "Install plugin from source": "ソースからプラグインをインストール",

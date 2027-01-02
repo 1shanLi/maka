@@ -1602,6 +1602,7 @@
   "Inspecting workspaces…": "正在检查隔离工作区…",
   "Install": "安装",
   "Install and sign in using the native CLI.": "请使用原生 CLI 安装并登录。",
+  "Install the command-line version (separate from the desktop app), run {command} to sign in, then quit and reopen Maka.": "请安装命令行版本（与桌面应用不同），运行 {command} 登录，然后退出并重新打开 Maka。",
   "Install location": "安装位置",
   "Install plugin from URL": "从网址安装插件",
   "Install plugin from source": "从源码安装插件",

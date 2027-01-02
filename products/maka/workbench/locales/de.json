@@ -1601,6 +1601,7 @@
   "Inspecting workspaces…": "Arbeitsbereiche werden geprüft…",
   "Install": "Installieren",
   "Install and sign in using the native CLI.": "Mit der nativen CLI installieren und anmelden.",
+  "Install the command-line version (separate from the desktop app), run {command} to sign in, then quit and reopen Maka.": "Installiere die Befehlszeilenversion (getrennt von der Desktop-App), melde dich mit {command} an, beende Maka und öffne es erneut.",
   "Install location": "Installationsort",
   "Install plugin from URL": "Plugin über URL installieren",
   "Install plugin from source": "Plugin aus Quelle installieren",
