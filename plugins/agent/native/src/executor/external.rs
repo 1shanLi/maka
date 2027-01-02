@@ -50,11 +50,7 @@ mod runtime;
 mod steering;
 mod tools;
 pub(crate) const TURN_ENDED: &str = "Turn ended. No further tools can be called.";
-const PRESENTATION_VERSION: u32 = 3;
-const AGY_ACP_VERSION: u32 = 5;
-const CONTEXT_VERSION: u32 = 6;
-const SESSION_TITLE_VERSION: u32 = 7;
-const LIVE_TURN_USAGE_VERSION: u32 = 8;
+const ADAPTER_VERSION: u32 = 8;
 pub(crate) use attachments::{
     MaterializedFile, Materials, append_file_summary, prepare as prepare_attachments,
     remove_materialized_dir,
@@ -79,19 +75,8 @@ pub(crate) enum NativeTask {
         thread: String,
         turn: String,
     },
-    Claude {
-        session: String,
-        transcript: PathBuf,
-        offset: u64,
-        prompt: String,
-        images: usize,
-    },
     ClaudePty {
         session: String,
-    },
-    ClaudeStream {
-        session: String,
-        input: String,
     },
     AntigravityAcp {
         session: String,
@@ -106,7 +91,7 @@ pub(crate) enum NativeTask {
 
 impl NativeTask {
     pub(super) fn is_pty(&self) -> bool {
-        matches!(self, Self::Claude { .. } | Self::ClaudePty { .. })
+        matches!(self, Self::ClaudePty { .. })
     }
 }
 
@@ -125,14 +110,7 @@ pub(crate) struct NativeBinding {
 
 impl NativeBinding {
     pub(super) fn supported(&self) -> bool {
-        matches!(
-            self.adapter_version,
-            2 | PRESENTATION_VERSION
-                | AGY_ACP_VERSION
-                | CONTEXT_VERSION
-                | SESSION_TITLE_VERSION
-                | LIVE_TURN_USAGE_VERSION
-        )
+        self.adapter_version == ADAPTER_VERSION
     }
 }
 
@@ -714,9 +692,7 @@ impl External {
             NativeTask::AntigravityAcp { .. } => {
                 request.settings.runtime.as_deref() == Some(NativeRuntime::Antigravity.as_str())
             }
-            NativeTask::Claude { .. }
-            | NativeTask::ClaudePty { .. }
-            | NativeTask::ClaudeStream { .. } => {
+            NativeTask::ClaudePty { .. } => {
                 request.settings.runtime.as_deref() == Some(NativeRuntime::Claude.as_str())
             }
             NativeTask::CustomAcp { agent_id, .. } => {

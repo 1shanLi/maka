@@ -260,12 +260,7 @@ impl ProtocolSession {
         self.observation
             .binding
             .bound(NativeBinding {
-                adapter_version: match task {
-                    NativeTask::AntigravityAcp { .. } => LIVE_TURN_USAGE_VERSION,
-                    NativeTask::CustomAcp { .. } => SESSION_TITLE_VERSION,
-                    NativeTask::Codex { .. } => CONTEXT_VERSION,
-                    _ => PRESENTATION_VERSION,
-                },
+                adapter_version: ADAPTER_VERSION,
                 command_basis: self.command_basis.clone(),
                 resource: self.resource.clone(),
                 snapshot: self.snapshot.clone(),

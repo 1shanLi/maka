@@ -322,12 +322,7 @@ async fn remote_direct_handoff_preserves_pending_result_and_only_wakes_for_the_n
     .await;
     let fx = Boundary::open(mock, true).await;
     fx.owner.stop_baka_wake().await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     let manager = opened["sessionId"].as_str().unwrap();
     let ask = async |message: &str| {
         let sent = fx

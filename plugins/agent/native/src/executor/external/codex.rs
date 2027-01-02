@@ -348,8 +348,7 @@ async fn run(
         turn: turn.clone(),
         messages: Default::default(),
         final_message_id: None,
-        presentation: true,
-        context: true,
+
         model: opened["model"].as_str().map(str::to_owned),
         clock: Some(clock),
         fresh_thread,
@@ -455,12 +454,12 @@ struct Turn {
     turn: String,
     messages: std::collections::BTreeMap<String, Message>,
     final_message_id: Option<String>,
-    presentation: bool,
+
     fresh_thread: bool,
     model: Option<String>,
     usage_baseline: Option<Value>,
     usage: Option<TurnUsage>,
-    context: bool,
+
     clock: Option<crate::model_time::ModelTime>,
 }
 #[derive(Default)]
@@ -541,8 +540,7 @@ impl Turn {
         if turn != Some(self.turn.as_str()) {
             // Resume emits the previous turn's cumulative usage before the new
             // turn starts. Retain it to report this turn's difference.
-            if self.presentation
-                && !self.fresh_thread
+            if !self.fresh_thread
                 && self.usage.is_none()
                 && method == "thread/tokenUsage/updated"
                 && let Some(total) = p
@@ -765,13 +763,13 @@ impl Turn {
                             .as_i64()
                             .and_then(|code| i32::try_from(code).ok());
                         let duration_ms = item["durationMs"].as_u64();
-                        let details = (self.presentation
-                            && (exit_code.is_some() || duration_ms.is_some()))
-                        .then_some(ToolResultDetails {
-                            exit_code,
-                            duration_ms,
-                        });
-                        let text = if self.presentation && kind == "commandExecution" {
+                        let details = (exit_code.is_some() || duration_ms.is_some()).then_some(
+                            ToolResultDetails {
+                                exit_code,
+                                duration_ms,
+                            },
+                        );
+                        let text = if kind == "commandExecution" {
                             item["aggregatedOutput"]
                                 .as_str()
                                 .unwrap_or_default()
@@ -785,25 +783,22 @@ impl Turn {
                                 text,
                                 details,
                                 is_error: status == Some("failed")
-                                    || (self.presentation
-                                        && exit_code.is_some_and(|code| code != 0)),
+                                    || exit_code.is_some_and(|code| code != 0),
                             })
                             .await?;
                     }
                 }
             }
-            "thread/tokenUsage/updated" if self.presentation => {
-                if self.context
-                    && let (Some(used), Some(window)) = (
-                        // OpenAI/Codex inputTokens already includes cachedInputTokens;
-                        // totalTokens mixes output/reasoning tokens that are not retained in context.
-                        p.pointer("/tokenUsage/last/inputTokens")
-                            .and_then(Value::as_u64),
-                        p.pointer("/tokenUsage/modelContextWindow")
-                            .and_then(Value::as_u64)
-                            .and_then(std::num::NonZeroU64::new),
-                    )
-                {
+            "thread/tokenUsage/updated" => {
+                if let (Some(used), Some(window)) = (
+                    // OpenAI/Codex inputTokens already includes cachedInputTokens;
+                    // totalTokens mixes output/reasoning tokens that are not retained in context.
+                    p.pointer("/tokenUsage/last/inputTokens")
+                        .and_then(Value::as_u64),
+                    p.pointer("/tokenUsage/modelContextWindow")
+                        .and_then(Value::as_u64)
+                        .and_then(std::num::NonZeroU64::new),
+                ) {
                     output
                         .emit(Output::ContextUsage(
                             maka_agent_facts::executor::ContextUsage {
@@ -1337,8 +1332,6 @@ pub(super) async fn replay(
         turn: turn.clone(),
         messages: Default::default(),
         final_message_id: None,
-        presentation: binding.adapter_version >= PRESENTATION_VERSION,
-        context: binding.adapter_version >= CONTEXT_VERSION,
         clock: None,
         model: None,
         fresh_thread: sent.fresh_thread,
@@ -1509,7 +1502,7 @@ mod tests {
             },
         };
         let binding = NativeBinding {
-            adapter_version: CONTEXT_VERSION,
+            adapter_version: ADAPTER_VERSION,
             command_basis: "codex".into(),
             resource: maka_process::isolated::Descriptor {
                 resource_ref: PathBuf::from(cwd),
@@ -1723,8 +1716,7 @@ mod tests {
             turn: turn_id.into(),
             messages: Default::default(),
             final_message_id: None,
-            presentation: true,
-            context: true,
+
             model: Some("gpt-5.4".into()),
             clock: None,
             fresh_thread: true,

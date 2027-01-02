@@ -3582,12 +3582,7 @@ async fn finish_turn_cancels_the_stream_without_retry() {
         .push_tool_call("call", "sleep", json!({}))
         .push_reasoning("");
     let (fx, script) = stalled_model(first, true).await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     let session = opened["sessionId"].as_str().unwrap();
     let sent = fx
         .send(session, json!({"message":"done", "backend":fx.backend()}))

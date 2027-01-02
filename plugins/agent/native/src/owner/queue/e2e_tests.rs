@@ -332,12 +332,7 @@ async fn remote_edit_queue_rejects_non_user_origins_and_preserves_reorder_contra
     .await;
 
     let fx = Boundary::open(mock, true).await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     assert_eq!(opened["kind"], "opened", "{opened}");
     let baka = opened["sessionId"]
         .as_str()
@@ -680,12 +675,7 @@ async fn session_send_to_baka_defaults_to_queue_without_completion_while_non_bak
         Some(crate::owner::SandboxMode::DangerFullAccess),
     )
     .await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     assert_eq!(opened["kind"], "opened", "{opened}");
     let baka = opened["sessionId"]
         .as_str()

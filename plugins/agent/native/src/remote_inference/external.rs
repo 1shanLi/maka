@@ -369,8 +369,6 @@ impl RemoteExternalCall {
                 tool_definitions: tools.definitions(),
                 attachments: attachments_meta,
                 history_delivery: Some(history_delivery),
-                supports_turn_usage_timing: true,
-                supports_acp_protocol: true,
                 supports_context_compacted: true,
             },
             attachment_paths,
@@ -667,7 +665,6 @@ struct RemoteOutputSink {
     pending_compacted: std::sync::atomic::AtomicBool,
     compaction_flush: tokio::sync::Mutex<()>,
     cumulative_usage: bool,
-    supports_turn_usage_timing: bool,
     supports_context_compacted: bool,
     tx: mpsc::Sender<ExternalServerFrame>,
 }
@@ -676,7 +673,6 @@ impl RemoteOutputSink {
     fn new(
         tx: mpsc::Sender<ExternalServerFrame>,
         cumulative_usage: bool,
-        supports_turn_usage_timing: bool,
         supports_context_compacted: bool,
     ) -> Self {
         Self {
@@ -684,7 +680,6 @@ impl RemoteOutputSink {
             pending_compacted: std::sync::atomic::AtomicBool::new(false),
             compaction_flush: tokio::sync::Mutex::new(()),
             cumulative_usage,
-            supports_turn_usage_timing,
             supports_context_compacted,
             tx,
         }
@@ -739,16 +734,11 @@ impl OutputSink for RemoteOutputSink {
         Box::pin(async move {
             self.flush_compacted().await?;
             self.record_turn_usage(&usage);
-            let frame = if self.supports_turn_usage_timing {
-                ExternalServerFrame::TurnUsage {
+            self.tx
+                .send(ExternalServerFrame::TurnUsage {
                     usage,
                     model_time_ms,
-                }
-            } else {
-                ExternalServerFrame::Output(maka_agent_facts::executor::Output::TurnUsage { usage })
-            };
-            self.tx
-                .send(frame)
+                })
                 .await
                 .map_err(|_| Error::ObservationRetired)
         })
@@ -852,7 +842,7 @@ async fn remote_turn_usage_adds_steered_turns_and_total_only_reports() {
     use maka_agent_facts::{executor::TurnUsage, model::ModelUsage};
 
     let (tx, mut rx) = mpsc::channel(1);
-    let sink = RemoteOutputSink::new(tx, false, true, true);
+    let sink = RemoteOutputSink::new(tx, false, true);
     let tokens = ModelUsage {
         input_tokens: Some(70),
         output_tokens: Some(30),
@@ -896,7 +886,7 @@ async fn remote_turn_usage_preserves_model_time_and_avoids_double_counting_cumul
     use maka_agent_facts::{executor::TurnUsage, model::ModelUsage};
 
     let (tx, mut rx) = mpsc::channel(4);
-    let sink = RemoteOutputSink::new(tx, true, true, true);
+    let sink = RemoteOutputSink::new(tx, true, true);
     for (output_tokens, total_tokens, model_time_ms, expected_budget) in [
         (70, 15_000, Some(350), 15_000),
         (120, 30_000, Some(680), 30_000),
@@ -923,123 +913,6 @@ async fn remote_turn_usage_preserves_model_time_and_avoids_double_counting_cumul
         assert_eq!(forwarded_ms, model_time_ms);
         assert_eq!(sink.tokens.load(Ordering::Relaxed), expected_budget);
     }
-}
-
-#[tokio::test]
-async fn remote_external_start_and_turn_usage_frame_remain_compatible_with_older_work_hosts() {
-    use maka_agent_facts::{executor::TurnUsage, model::ModelUsage};
-
-    let legacy_start = serde_json::json!({
-        "kind": "start",
-        "payload": {
-            "session_id": "s1",
-            "runtime": "antigravity",
-            "model": null,
-            "effort": null,
-            "message": "hi",
-            "instructions": null,
-            "workspace_path": "/tmp",
-            "tool_definitions": [],
-            "attachments": []
-        }
-    });
-    let parsed: ExternalClientFrame = serde_json::from_value(legacy_start).unwrap();
-    let ExternalClientFrame::Start {
-        history_delivery,
-        supports_turn_usage_timing,
-        supports_acp_protocol,
-        supports_context_compacted,
-        ..
-    } = parsed
-    else {
-        panic!("expected Start frame");
-    };
-    assert!(!supports_turn_usage_timing);
-    assert!(!supports_acp_protocol);
-    assert!(!supports_context_compacted);
-    assert_eq!(history_delivery, None);
-
-    #[derive(serde::Deserialize)]
-    #[serde(tag = "kind", content = "payload", rename_all = "snake_case")]
-    enum LegacyClientFrame {
-        Start {
-            session_id: String,
-            runtime: String,
-            model: Option<String>,
-            effort: Option<String>,
-            message: String,
-            instructions: Option<String>,
-            workspace_path: String,
-            tool_definitions: Vec<Value>,
-            attachments: Vec<RemoteAttachmentManifest>,
-        },
-    }
-    let modern_start = ExternalClientFrame::Start {
-        session_id: "s1".into(),
-        runtime: "antigravity".into(),
-        model: None,
-        effort: None,
-        message: "hi".into(),
-        instructions: None,
-        workspace_path: "/tmp".into(),
-        tool_definitions: Vec::new(),
-        attachments: Vec::new(),
-        history_delivery: Some(HistoryDelivery::InlineOrResource),
-        supports_turn_usage_timing: true,
-        supports_acp_protocol: true,
-        supports_context_compacted: true,
-    };
-    let wire = serde_json::to_vec(&modern_start).unwrap();
-    assert!(matches!(
-        serde_json::from_slice::<ExternalClientFrame>(&wire).unwrap(),
-        ExternalClientFrame::Start {
-            history_delivery: Some(HistoryDelivery::InlineOrResource),
-            ..
-        }
-    ));
-    let LegacyClientFrame::Start {
-        session_id,
-        runtime,
-        model,
-        effort,
-        message,
-        instructions,
-        workspace_path,
-        tool_definitions,
-        attachments,
-    } = serde_json::from_slice(&wire).unwrap();
-    assert_eq!(session_id, "s1");
-    assert_eq!(runtime, "antigravity");
-    assert_eq!(model, None);
-    assert_eq!(effort, None);
-    assert_eq!(message, "hi");
-    assert_eq!(instructions, None);
-    assert_eq!(workspace_path, "/tmp");
-    assert!(tool_definitions.is_empty());
-    assert!(attachments.is_empty());
-
-    let (tx, mut rx) = mpsc::channel(2);
-    let legacy_sink = RemoteOutputSink::new(tx, false, false, false);
-    let usage = TurnUsage {
-        tokens: ModelUsage {
-            input_tokens: Some(40),
-            output_tokens: Some(10),
-            ..Default::default()
-        },
-        total_tokens: Some(50),
-        duration_ms: None,
-    };
-    legacy_sink
-        .turn_usage(usage.clone(), Some(250))
-        .await
-        .unwrap();
-    let Some(ExternalServerFrame::Output(maka_agent_facts::executor::Output::TurnUsage {
-        usage: forwarded,
-    })) = rx.recv().await
-    else {
-        panic!("older Work Host must receive legacy Output(TurnUsage) frame");
-    };
-    assert_eq!(forwarded, usage);
 }
 
 #[tokio::test]
@@ -1200,7 +1073,6 @@ async fn remote_external_skips_steering_for_interrupt_resume_runtimes_and_forwar
         ("antigravity", "antigravity", None, false),
         ("custom_acp_v1", "custom-acp", Some(1), false),
         ("custom_acp_v2", "custom-acp", Some(2), true),
-        ("custom_acp_legacy_peer", "custom-acp", None, false),
         ("codex", "codex", None, true),
     ] {
         let dir = tempfile::tempdir().unwrap();
@@ -1274,16 +1146,9 @@ async fn remote_external_skips_steering_for_interrupt_resume_runtimes_and_forwar
             let (read_half, mut write_half) = tokio::io::split(server_io);
             let mut reader = FrameReader::new(read_half);
             let start: ExternalClientFrame = reader.read_frame().await.unwrap().unwrap();
-            let ExternalClientFrame::Start {
-                supports_acp_protocol,
-                ..
-            } = start
-            else {
-                panic!("{label}: expected Start frame");
-            };
             assert!(
-                supports_acp_protocol,
-                "{label}: modern Work Host must advertise supports_acp_protocol"
+                matches!(start, ExternalClientFrame::Start { .. }),
+                "{label}: expected Start frame"
             );
 
             if let Some(version) = server_acp_version {
@@ -1694,7 +1559,7 @@ async fn remote_provider_cancel_under_backpressure_flushes_context_compacted_and
 
     // 1. Verify strict wire order: ContextUsage(160k) -> ContextCompacted -> ContextUsage(45k).
     let (tx, mut rx) = mpsc::channel(4);
-    let ordered_sink = RemoteOutputSink::new(tx, false, true, true);
+    let ordered_sink = RemoteOutputSink::new(tx, false, true);
     ordered_sink
         .emit(Output::ContextUsage(ContextUsage {
             used: 160_000,
@@ -1947,7 +1812,6 @@ async fn remote_provider_cancel_under_backpressure_flushes_context_compacted_and
         let output_sink = Arc::new(RemoteOutputSink::new(
             tx.clone(),
             false,
-            true,
             supports_context_compacted,
         ));
 
@@ -2061,7 +1925,7 @@ async fn remote_provider_cancel_under_backpressure_flushes_context_compacted_and
         let turn_cancel = CancellationToken::new();
         let stream_closed = CancellationToken::new();
         let server_done = CancellationToken::new();
-        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true, true));
+        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true));
         let watchdog = spawn_cancel_drain_watchdog(
             turn_cancel.clone(),
             stream_closed.clone(),
@@ -2142,7 +2006,7 @@ async fn remote_provider_cancel_under_backpressure_flushes_context_compacted_and
         let turn_cancel = CancellationToken::new();
         let stream_closed = CancellationToken::new();
         let server_done = CancellationToken::new();
-        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true, true));
+        let output_sink = Arc::new(RemoteOutputSink::new(tx.clone(), false, true));
         let watchdog = spawn_cancel_drain_watchdog(
             turn_cancel.clone(),
             stream_closed.clone(),
@@ -2335,8 +2199,6 @@ pub(crate) async fn handle_external_stream(
                 tool_definitions,
                 attachments,
                 history_delivery,
-                supports_turn_usage_timing,
-                supports_acp_protocol,
                 supports_context_compacted,
             })) => (
                 session_id,
@@ -2349,8 +2211,6 @@ pub(crate) async fn handle_external_stream(
                 tool_definitions,
                 attachments,
                 history_delivery,
-                supports_turn_usage_timing,
-                supports_acp_protocol,
                 supports_context_compacted,
             ),
             _ => return,
@@ -2368,8 +2228,6 @@ pub(crate) async fn handle_external_stream(
         tool_definitions,
         attachments,
         history_delivery,
-        supports_turn_usage_timing,
-        supports_acp_protocol,
         supports_context_compacted,
     ) = start;
 
@@ -2706,16 +2564,13 @@ pub(crate) async fn handle_external_stream(
     let output_sink = Arc::new(RemoteOutputSink::new(
         tx.clone(),
         cumulative_usage,
-        supports_turn_usage_timing,
         supports_context_compacted,
     ));
+    let proto_tx = tx.clone();
     let on_acp_protocol: Option<crate::executor::external::AcpProtocolListener> =
-        supports_acp_protocol.then(|| {
-            let proto_tx = tx.clone();
-            Box::new(move |version| {
-                let _ = proto_tx.try_send(ExternalServerFrame::AcpProtocol { version });
-            }) as crate::executor::external::AcpProtocolListener
-        });
+        Some(Box::new(move |version| {
+            let _ = proto_tx.try_send(ExternalServerFrame::AcpProtocol { version });
+        }));
     let launch_cwd_str = scratch_cwd.to_string_lossy().into_owned();
     let result = external_owner
         .execute_remote(

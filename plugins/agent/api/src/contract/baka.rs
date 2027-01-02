@@ -104,10 +104,6 @@ pub enum DesktopOverlayState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schemars(rename = "AgentBakaOpen")]
 pub struct BakaOpen {
-    /// Deprecated wire field retained for client compatibility; ignored on Baka creation
-    /// because the Baka workspace is always fixed to the user's home directory.
-    #[serde(default)]
-    pub workspace: Option<WorkspaceSelection>,
     #[serde(default)]
     #[schemars(length(min = 1))]
     pub title: Option<String>,

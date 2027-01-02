@@ -289,7 +289,7 @@ impl Protocol<'_> {
                 prompt_id,
             })
             .await?;
-        let mut turn = Turn::new(session.clone(), prompt_id, true, true, true);
+        let mut turn = Turn::new(session.clone(), prompt_id);
         turn.clock = Some(clock);
         turn.model = model;
         if let Some(event) = io
@@ -759,9 +759,6 @@ struct Turn {
     session: String,
     prompt_id: u64,
     projection: AcpV1Projection,
-    context: bool,
-    session_title: bool,
-    live_turn_usage: bool,
     model: Option<String>,
     clock: Option<crate::model_time::ModelTime>,
     last_turn_usage: Option<TurnUsage>,
@@ -770,17 +767,8 @@ struct Turn {
 }
 
 impl Turn {
-    fn new(
-        session: String,
-        prompt_id: u64,
-        context: bool,
-        session_title: bool,
-        live_turn_usage: bool,
-    ) -> Self {
+    fn new(session: String, prompt_id: u64) -> Self {
         Self {
-            context,
-            session_title,
-            live_turn_usage,
             model: None,
             clock: None,
             last_turn_usage: None,
@@ -801,10 +789,7 @@ impl Turn {
         title: String,
         output: &dyn OutputSink,
     ) -> Result<(), Error> {
-        if self.session_title {
-            self.projection.emit_normalized_title(title, output).await?;
-        }
-        Ok(())
+        self.projection.emit_normalized_title(title, output).await
     }
 
     async fn emit_context_usage(
@@ -812,12 +797,10 @@ impl Turn {
         update: &Value,
         output: &dyn OutputSink,
     ) -> Result<(), Error> {
-        if self.context
-            && let (Some(used), Some(window)) = (
-                update["used"].as_u64(),
-                update["size"].as_u64().and_then(std::num::NonZeroU64::new),
-            )
-        {
+        if let (Some(used), Some(window)) = (
+            update["used"].as_u64(),
+            update["size"].as_u64().and_then(std::num::NonZeroU64::new),
+        ) {
             output
                 .emit(Output::ContextUsage(
                     maka_agent_facts::executor::ContextUsage {
@@ -987,10 +970,9 @@ impl Turn {
             }
             if update["sessionUpdate"] == "usage_update" {
                 self.emit_context_usage(update, output).await?;
-                if self.live_turn_usage
-                    && let Some(turn_usage) = update
-                        .pointer("/_meta/antigravity/turnUsage")
-                        .and_then(parse_usage)
+                if let Some(turn_usage) = update
+                    .pointer("/_meta/antigravity/turnUsage")
+                    .and_then(parse_usage)
                 {
                     let model_time_ms = self
                         .clock
@@ -999,9 +981,6 @@ impl Turn {
                     self.emit_turn_usage(turn_usage, model_time_ms, output)
                         .await?;
                 }
-                return Ok(None);
-            }
-            if update["sessionUpdate"] == "session_info_update" && !self.session_title {
                 return Ok(None);
             }
             if matches!(
@@ -1166,14 +1145,7 @@ fn capture_setup_title(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "replay mirrors the versioned Antigravity ACP task binding"
-)]
 pub(super) async fn replay(
-    context: bool,
-    session_title: bool,
-    live_turn_usage: bool,
     session: &str,
     prompt_id: u64,
     input: &mut replay::Stream,
@@ -1230,11 +1202,8 @@ pub(super) async fn replay(
         if let Some(current) = active_model(&event["result"]) {
             model = Some(current);
         }
-        if session_title {
-            capture_setup_title(&mut setup_title, Some(session), &event);
-        }
-        if context
-            && event["method"] == "session/update"
+        capture_setup_title(&mut setup_title, Some(session), &event);
+        if event["method"] == "session/update"
             && event["params"]["sessionId"] == session
             && event
                 .pointer("/params/update/sessionUpdate")
@@ -1248,13 +1217,7 @@ pub(super) async fn replay(
             break;
         }
     }
-    let mut turn = Turn::new(
-        session.into(),
-        prompt_id,
-        context,
-        session_title,
-        live_turn_usage,
-    );
+    let mut turn = Turn::new(session.into(), prompt_id);
     turn.model = model;
     if let Some(event) = setup_usage {
         turn.emit_setup_usage(&event, output).await?;
@@ -1389,7 +1352,7 @@ mod tests {
 
     #[tokio::test]
     async fn single_frame_terminal_tool_call_and_duplicate_updates_preserve_model_time() {
-        let mut turn = Turn::new("s1".into(), 3, true, true, true);
+        let mut turn = Turn::new("s1".into(), 3);
         let turn_started = std::time::Instant::now();
         turn.clock = Some(crate::model_time::ModelTime::new());
         let sink = UsageSink::default();
@@ -1494,7 +1457,7 @@ mod tests {
 
     #[tokio::test]
     async fn usage_update_during_active_tool_keeps_snapshot_model_time_when_prompt_usage_matches() {
-        let mut turn = Turn::new("s1".into(), 3, true, true, true);
+        let mut turn = Turn::new("s1".into(), 3);
         let turn_started = std::time::Instant::now();
         turn.clock = Some(crate::model_time::ModelTime::new());
         let sink = UsageSink::default();
@@ -1602,7 +1565,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn live_turn_usage_binding_version_and_v7_v8_replay_parity() {
+    async fn live_turn_usage_replay_parity() {
         for reason in ["end_turn", "cancelled", "max_tokens"] {
             assert_turn_replay(reason).await;
         }
@@ -1612,7 +1575,7 @@ mod tests {
         use sha2::{Digest, Sha256};
 
         let binding = NativeBinding {
-            adapter_version: LIVE_TURN_USAGE_VERSION,
+            adapter_version: ADAPTER_VERSION,
             command_basis: "agy".into(),
             resource: maka_process::isolated::Descriptor {
                 resource_ref: std::path::PathBuf::from("."),
@@ -1761,35 +1724,9 @@ mod tests {
             acc
         };
 
-        let (mut in_v7, mut out_v7) = make_streams("v7");
-        let sink_v7 = UsageSink::default();
-        replay(
-            true,
-            true,
-            false,
-            "s1",
-            3,
-            &mut in_v7,
-            &mut out_v7,
-            &sink_v7,
-        )
-        .await
-        .unwrap();
-        let v7_usages: Vec<_> = sink_v7
-            .events
-            .lock()
-            .await
-            .iter()
-            .filter_map(|(output, _)| match output {
-                Output::TurnUsage { usage } => Some(usage.tokens.output_tokens),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(v7_usages, vec![Some(120)]);
-
         let (mut in_v8, mut out_v8) = make_streams("v8");
         let sink_v8 = UsageSink::default();
-        let replayed = replay(true, true, true, "s1", 3, &mut in_v8, &mut out_v8, &sink_v8)
+        let replayed = replay("s1", 3, &mut in_v8, &mut out_v8, &sink_v8)
             .await
             .unwrap();
         let v8_outputs: Vec<Output> = sink_v8
@@ -1800,7 +1737,7 @@ mod tests {
             .map(|(output, _)| output.clone())
             .collect();
 
-        let mut live_turn = Turn::new("s1".into(), 3, true, true, true);
+        let mut live_turn = Turn::new("s1".into(), 3);
         live_turn.clock = Some(crate::model_time::ModelTime::new());
         let live_sink = UsageSink::default();
         live_turn.event(step1_usage, &live_sink).await.unwrap();
@@ -1834,7 +1771,7 @@ mod tests {
         let count = replay::Count::new(live_outputs.len() as u64);
         in_v8.rewind().await.unwrap();
         out_v8.rewind().await.unwrap();
-        replay(true, true, true, "s1", 3, &mut in_v8, &mut out_v8, &count)
+        replay("s1", 3, &mut in_v8, &mut out_v8, &count)
             .await
             .unwrap();
         assert_eq!(count.prefix(), prefix_hash(&live_outputs));
@@ -1842,7 +1779,7 @@ mod tests {
 
     #[tokio::test]
     async fn live_usage_update_emits_step_turn_usage_without_duplicating_final_prompt_usage() {
-        let mut turn = Turn::new("s1".into(), 3, true, true, true);
+        let mut turn = Turn::new("s1".into(), 3);
         turn.clock = Some(crate::model_time::ModelTime::new());
         let sink = UsageSink::default();
 
@@ -2988,7 +2925,7 @@ mod tests {
             .begin("session/prompt", prompt_params(&session, blocks, None))
             .await
             .unwrap();
-        let mut turn = Turn::new(session.clone(), prompt_id, true, true, true);
+        let mut turn = Turn::new(session.clone(), prompt_id);
         turn.model = model;
         if let Some(event) = io
             .setup_usage
@@ -3046,9 +2983,6 @@ mod tests {
         );
         let replay_sink = UsageSink::default();
         let replay_outcome = replay(
-            true,
-            true,
-            true,
             &session,
             prompt_id,
             &mut in_stream,
@@ -3202,7 +3136,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let mut turn = Turn::new("s1".into(), prompt_id, true, true, true);
+        let mut turn = Turn::new("s1".into(), prompt_id);
         let sink = UsageSink::default();
         let outcome = turn.observe(&mut io, &sink, &harness.bridge).await.unwrap();
         assert!(matches!(outcome, Outcome::Cancelled { .. }));
@@ -3382,7 +3316,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let mut turn = Turn::new("s1".into(), prompt_id, true, true, true);
+        let mut turn = Turn::new("s1".into(), prompt_id);
         let sink = UsageSink::default();
         let outcome = turn.observe(&mut io, &sink, &harness.bridge).await.unwrap();
         assert!(matches!(outcome, Outcome::Cancelled { .. }));
@@ -3488,7 +3422,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let mut turn = Turn::new("s1".into(), prompt_id, true, true, true);
+        let mut turn = Turn::new("s1".into(), prompt_id);
         let sink = UsageSink::default();
         let outcome = turn.observe(&mut io, &sink, &harness.bridge).await.unwrap();
         assert!(matches!(outcome, Outcome::Cancelled { .. }));

@@ -745,44 +745,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn v1_without_content_digest_reuses_only_catalog_until_usage_is_refreshed() {
-        let dir = tempfile::tempdir().unwrap();
-        let cache = || ProbeCache::new(dir.path().to_owned(), "root-1".into());
-        let fp = test_fingerprint("antigravity", 100);
-        let mut legacy = serde_json::to_value(&fp).unwrap();
-        legacy.as_object_mut().unwrap().remove("contentDigest");
-        let mut stale_other = serde_json::to_value(test_fingerprint("codex", 100)).unwrap();
-        stale_other.as_object_mut().unwrap().remove("contentDigest");
-        let usage = serde_json::json!({"kind": "ready", "limits": []});
-        let file = serde_json::json!({
-            "version": 1, "rootId": "root-1",
-            "catalog": [{"fingerprint": legacy, "cachedAtUnixMs": 1, "snapshot": {
-                "runtime": "antigravity",
-                "installation": {"kind": "available"},
-                "authentication": {"kind": "unknown"},
-                "models": {"kind": "unsupported"}
-            }}],
-            "usageLimits": [
-                {"fingerprint": legacy, "cachedAtUnixMs": 1, "snapshot": usage},
-                {"fingerprint": stale_other, "cachedAtUnixMs": 1, "snapshot": usage}
-            ]
-        });
-        fs::write(cache().file_path(), file.to_string()).unwrap();
-        let loaded = load_disk_file(&cache().file_path(), "root-1").unwrap();
-        assert_eq!(loaded.catalog.len(), 1);
-        assert!(loaded.usage_limits.is_empty());
-        assert!(cache().get_catalog(&fp).await.is_some());
-        assert!(cache().get_usage_limits(&fp).await.is_none());
-        cache()
-            .store_usage_limits(fp.clone(), &usage, &CancellationToken::new())
-            .await;
-        assert_eq!(cache().get_usage_limits(&fp).await.unwrap(), usage);
-        let reloaded = load_disk_file(&cache().file_path(), "root-1").unwrap();
-        assert_eq!(reloaded.usage_limits.len(), 1);
-        assert_eq!(reloaded.usage_limits[0].fingerprint, fp);
-    }
-
     #[cfg(unix)]
     #[tokio::test]
     async fn unreadable_executable_keeps_fingerprint_without_content_digest() {

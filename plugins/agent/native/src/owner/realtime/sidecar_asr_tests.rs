@@ -165,12 +165,7 @@ async fn setup_fixture(settings: Arc<MockSettings>) -> (Boundary, String) {
     let mut fx = Boundary::open(mock, true).await;
     fx.reactivate_with_extra_service(mock_settings_service(settings))
         .await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     assert_eq!(opened["kind"], "opened", "{opened}");
     let session: String = opened["sessionId"].as_str().expect("baka session").into();
     let sent = fx

@@ -20,6 +20,7 @@
 //! Interactive Claude PTY input and native transcript observation.
 use super::content_text;
 use super::*;
+use maka_agent_facts::executor::Output;
 use maka_plugin_core::{operation::OperationCleanup, terminal::TerminalSize};
 use std::{path::Path, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};

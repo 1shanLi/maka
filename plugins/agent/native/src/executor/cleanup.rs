@@ -18,9 +18,7 @@
  */
 
 //! Original cleanup observations, without execution, publication or control ports.
-use super::{
-    Accepted, Identity, NativeServices, RecoveryDescriptor, RequestOwner, ServiceTask, operation,
-};
+use super::{Accepted, Identity, NativeServices, RequestOwner, ServiceTask, operation};
 use futures_util::{FutureExt, future::BoxFuture};
 use maka_agent_engine::{RunError, ports::ExternalCleanupSource};
 use maka_agent_facts::{
@@ -51,18 +49,47 @@ struct PreparedInput {
     private_resource: Descriptor,
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn open(
-    services: &NativeServices,
-    root: &RunOwner,
-    state_domain: &str,
+// Cleanup only verifies resource, snapshot, and pipe/PTY transport; it must not depend on
+// replay adapter_version or active NativeTask variants so pre-upgrade bindings always settle.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeCleanupTask {
+    runtime: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeCleanupBinding {
+    resource: Descriptor,
+    snapshot: Option<SnapshotProof>,
+    task: NativeCleanupTask,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum CleanupRecovery {
+    Service { original: ServiceTask },
+    Native { binding: NativeCleanupBinding },
+    Remote {},
+}
+
+struct ParsedCleanup {
+    accepted: Accepted,
+    prepared: TaskDescriptor<Value>,
+    input: PreparedInput,
+    recovery: Option<CleanupRecovery>,
+    execution: ExecutionIdentity,
+    native: bool,
+}
+
+fn parse_cleanup(
     native_package: &str,
     frontier: &CleanupFrontier,
     backend: &[u8],
     prepared: &[u8],
     bound: Option<&[u8]>,
-    retirement: CancellationToken,
-) -> Result<Box<dyn ExternalCleanupSource>, RunError> {
+    retirement: &CancellationToken,
+) -> Result<ParsedCleanup, RunError> {
     let accepted: Accepted = serde_json::from_slice(backend).map_err(RunError::Json)?;
     let prepared: TaskDescriptor<Value> =
         serde_json::from_slice(prepared).map_err(RunError::Json)?;
@@ -89,10 +116,11 @@ pub(crate) async fn open(
                     "Original cleanup binding differs from its prepare record",
                 ));
             }
-            Some(serde_json::from_value::<RecoveryDescriptor>(recovery).map_err(RunError::Json)?)
+            Some(serde_json::from_value::<CleanupRecovery>(recovery).map_err(RunError::Json)?)
         }
     };
-    let input: PreparedInput = serde_json::from_value(prepared.payload).map_err(RunError::Json)?;
+    let input: PreparedInput =
+        serde_json::from_value(prepared.payload.clone()).map_err(RunError::Json)?;
     let execution = ExecutionIdentity {
         session_id: frontier.session_id.clone(),
         turn_id: frontier.turn_id.clone(),
@@ -117,34 +145,85 @@ pub(crate) async fn open(
         && accepted.member == 0
         && prepared.source.package_id == native_package
         && prepared.source.entry_id == "external";
-    if native {
-        let expected = match recovery {
-            None => None,
-            Some(RecoveryDescriptor::Native { binding }) => {
-                if !binding.supported()
-                    || binding.resource.resource_ref != input.private_resource.resource_ref
-                {
+    Ok(ParsedCleanup {
+        accepted,
+        prepared,
+        input,
+        recovery,
+        execution,
+        native,
+    })
+}
+
+async fn open_native(
+    input: PreparedInput,
+    recovery: Option<CleanupRecovery>,
+    retirement: CancellationToken,
+) -> Result<Box<dyn ExternalCleanupSource>, RunError> {
+    let expected = match recovery {
+        None => None,
+        Some(CleanupRecovery::Native { binding }) => {
+            if binding.resource.resource_ref != input.private_resource.resource_ref {
+                return Err(unavailable(
+                    "Original native cleanup binding has a different resource",
+                ));
+            }
+            let pipe = match binding.task.runtime.as_str() {
+                "codex" | "antigravity_acp" | "custom_acp" | "claude_stream" => true,
+                "claude" | "claude_pty" => false,
+                _ => {
                     return Err(unavailable(
-                        "Original native cleanup binding has a different resource or adapter",
+                        "Original native cleanup binding has an unknown runtime",
                     ));
                 }
-                let pipe = !binding.task.is_pty();
-                Some((binding.snapshot, pipe))
-            }
-            Some(RecoveryDescriptor::Service { .. } | RecoveryDescriptor::Remote { .. }) => {
-                return Err(unavailable("Native cleanup has a non-native binding"));
-            }
-        };
-        let watch = EvidenceWatch::open(&input.private_resource, EvidenceInterest::Cleanup)
-            .await
-            .map_err(|error| unavailable(error.to_string()))?;
-        return Ok(Box::new(NativeSource {
-            resource: input.private_resource,
-            expected,
-            watch: Some(watch),
-            reading: None,
-            retirement,
-        }));
+            };
+            Some((binding.snapshot, pipe))
+        }
+        Some(CleanupRecovery::Service { .. } | CleanupRecovery::Remote {}) => {
+            return Err(unavailable("Native cleanup has a non-native binding"));
+        }
+    };
+    let watch = EvidenceWatch::open(&input.private_resource, EvidenceInterest::Cleanup)
+        .await
+        .map_err(|error| unavailable(error.to_string()))?;
+    Ok(Box::new(NativeSource {
+        resource: input.private_resource,
+        expected,
+        watch: Some(watch),
+        reading: None,
+        retirement,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn open(
+    services: &NativeServices,
+    root: &RunOwner,
+    state_domain: &str,
+    native_package: &str,
+    frontier: &CleanupFrontier,
+    backend: &[u8],
+    prepared: &[u8],
+    bound: Option<&[u8]>,
+    retirement: CancellationToken,
+) -> Result<Box<dyn ExternalCleanupSource>, RunError> {
+    let ParsedCleanup {
+        accepted,
+        prepared,
+        input,
+        recovery,
+        execution,
+        native,
+    } = parse_cleanup(
+        native_package,
+        frontier,
+        backend,
+        prepared,
+        bound,
+        &retirement,
+    )?;
+    if native {
+        return open_native(input, recovery, retirement).await;
     }
     let binding = services
         .imports()
@@ -163,7 +242,7 @@ pub(crate) async fn open(
         ));
     }
     let original = match recovery {
-        Some(RecoveryDescriptor::Service { original }) => {
+        Some(CleanupRecovery::Service { original }) => {
             if original.task != frontier.task
                 || original.execution != execution
                 || original.deployment != root.deployment
@@ -176,7 +255,7 @@ pub(crate) async fn open(
             Some(original)
         }
         None => None,
-        Some(RecoveryDescriptor::Native { .. } | RecoveryDescriptor::Remote { .. }) => {
+        Some(CleanupRecovery::Native { .. } | CleanupRecovery::Remote {}) => {
             return Err(unavailable("Service cleanup has a native binding"));
         }
     };
@@ -481,5 +560,212 @@ impl ExternalCleanupSource for ServiceSource {
                 std::future::pending::<()>().await;
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use maka_agent_facts::{
+        durable::{ContentRef, ExternalTaskId, RunId},
+        executor::Settings as ExecutorSettings,
+        input::MessageInput,
+        language::Language,
+    };
+    use maka_agent_state::Head;
+    use maka_process::isolated::{SessionSpool, TaskOwner};
+    use serde_json::json;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn native_cleanup_settles_legacy_adapter_versions_and_retired_variants() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("workspace");
+        let state = dir.path().join("state");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::create_dir(&state).unwrap();
+
+        let owner = TaskOwner::prepare_live(
+            &source,
+            &state,
+            &std::env::current_exe().unwrap(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let descriptor = owner
+            .prepare_session(std::env::current_exe().unwrap())
+            .await
+            .unwrap();
+        // Publish and drop the spool lock so cleanup_evidence reports TaskClosed (pipe transport).
+        let spool = SessionSpool::open(descriptor.clone()).await.unwrap();
+        drop(spool);
+
+        let run_id = RunId::new();
+        let task_id = ExternalTaskId::new();
+        let execution = ExecutionIdentity {
+            session_id: "sess-cleanup".into(),
+            turn_id: "turn-cleanup".into(),
+            run_id,
+        };
+        let request = maka_agent_ports::executor::Request {
+            task_id,
+            language: Language::default(),
+            execution: execution.clone(),
+            conversation_key: "conv-cleanup".into(),
+            content: MessageInput::from("hi"),
+            cwd: source.to_string_lossy().into_owned(),
+            instructions: None,
+            settings: ExecutorSettings {
+                runtime: Some("codex".into()),
+                ..Default::default()
+            },
+        };
+        let accepted_json = json!({
+            "selection": {
+                "executor": "external",
+                "settings": { "runtime": "codex" }
+            },
+            "import": "external",
+            "member": 0,
+            "basis": "basis-1"
+        });
+        let backend_bytes = serde_json::to_vec(&accepted_json).unwrap();
+        let prepared_json = json!({
+            "protocol": NATIVE_TASK_PROTOCOL,
+            "source": {
+                "executor_id": "external",
+                "package_id": "maka.agent.agent",
+                "entry_id": "external",
+                "activation": "act-1"
+            },
+            "payload": {
+                "accepted": accepted_json,
+                "request": request,
+                "privateResource": descriptor,
+                "recovery": null
+            }
+        });
+        let prepared_bytes = serde_json::to_vec(&prepared_json).unwrap();
+        let dummy_ref = ContentRef {
+            digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+                .into(),
+            bytes: 1,
+        };
+        let frontier = CleanupFrontier {
+            run: run_id,
+            head: Head {
+                revision: 1,
+                control_version: 1,
+            },
+            owner: RunOwner {
+                deployment: Uuid::new_v4(),
+                namespace: maka_plugin_core::composition::InstanceId(vec![Uuid::new_v4()]),
+            },
+            session_id: execution.session_id.clone(),
+            turn_id: execution.turn_id.clone(),
+            backend: dummy_ref.clone(),
+            task: task_id,
+            descriptor: dummy_ref.clone(),
+            binding: Some(dummy_ref),
+            cleanup: OperationCleanup::Unconfirmed,
+            not_before: None,
+            has_creation_evidence: true,
+        };
+
+        let make_bound = |adapter_version: u32, resource: &Descriptor, task: Value| {
+            let mut bound = prepared_json.clone();
+            bound["payload"]["recovery"] = json!({
+                "kind": "native",
+                "binding": {
+                    "adapterVersion": adapter_version,
+                    "commandBasis": "cmd-basis",
+                    "resource": resource,
+                    "snapshot": null,
+                    "task": task
+                }
+            });
+            serde_json::to_vec(&bound).unwrap()
+        };
+
+        // Pre-v8 Codex (v6), CustomAcp (v7), and retired ClaudeStream (v3) must all settle cleanup.
+        for (version, task) in [
+            (
+                6,
+                json!({"runtime": "codex", "thread": "th-1", "turn": "tu-1"}),
+            ),
+            (
+                7,
+                json!({"runtime": "custom_acp", "agent_id": "a1", "session": "s1", "protocol_version": 1}),
+            ),
+            (
+                3,
+                json!({"runtime": "claude_stream", "session": "s1", "input": "u1"}),
+            ),
+        ] {
+            let bound = make_bound(version, &descriptor, task);
+            let parsed = parse_cleanup(
+                "maka.agent.agent",
+                &frontier,
+                &backend_bytes,
+                &prepared_bytes,
+                Some(&bound),
+                &CancellationToken::new(),
+            )
+            .expect("pre-v8 binding must parse for cleanup");
+            assert!(parsed.native);
+            let mut source = open_native(parsed.input, parsed.recovery, CancellationToken::new())
+                .await
+                .expect("pre-v8 binding must open cleanup source");
+            assert_eq!(source.next().await.unwrap(), OperationCleanup::Confirmed);
+            source.close().await;
+        }
+
+        // Resource mismatch must still be rejected.
+        let wrong_resource = Descriptor {
+            resource_ref: dir.path().join("other-resource"),
+        };
+        let wrong_bound = make_bound(
+            6,
+            &wrong_resource,
+            json!({"runtime": "codex", "thread": "th-1", "turn": "tu-1"}),
+        );
+        let parsed = parse_cleanup(
+            "maka.agent.agent",
+            &frontier,
+            &backend_bytes,
+            &prepared_bytes,
+            Some(&wrong_bound),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        assert!(matches!(
+            open_native(parsed.input, parsed.recovery, CancellationToken::new()).await,
+            Err(RunError::IsolationUnavailable(_))
+        ));
+
+        // PTY binding against a pipe receipt must still fail transport verification.
+        let pty_bound = make_bound(
+            3,
+            &descriptor,
+            json!({"runtime": "claude_pty", "session": "s1"}),
+        );
+        let parsed = parse_cleanup(
+            "maka.agent.agent",
+            &frontier,
+            &backend_bytes,
+            &prepared_bytes,
+            Some(&pty_bound),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        let mut source = open_native(parsed.input, parsed.recovery, CancellationToken::new())
+            .await
+            .unwrap();
+        assert!(matches!(
+            source.next().await,
+            Err(RunError::IsolationUnavailable(_))
+        ));
+        source.close().await;
     }
 }

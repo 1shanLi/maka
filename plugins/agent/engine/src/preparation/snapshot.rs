@@ -483,18 +483,10 @@ pub async fn restore_prompt_from(
             "frozen prompt manifest length differs from its content".into(),
         ));
     }
-    match layout.version {
-        2 if !media.is_empty() => {
-            return Err(RunError::InvalidInput(
-                "legacy v2 frozen prompt cannot carry external media references".into(),
-            ));
-        }
-        2 | 3 => {}
-        _ => {
-            return Err(RunError::InvalidInput(
-                "unsupported frozen prompt layout version".into(),
-            ));
-        }
+    if layout.version != 3 {
+        return Err(RunError::InvalidInput(
+            "unsupported frozen prompt layout version".into(),
+        ));
     }
     let media_directory_bytes = media
         .len()

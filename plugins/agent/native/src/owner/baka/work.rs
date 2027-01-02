@@ -1620,12 +1620,7 @@ async fn work_items_detach_group_rolls_back_all_members_on_revision_conflict() {
 
     let mock = mock_ai(Arc::new(Script::default()), |_, _, _| async { None }).await;
     let fx = Boundary::open(mock, true).await;
-    let opened = fx
-        .mutate(
-            "openBaka",
-            json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-        )
-        .await;
+    let opened = fx.mutate("openBaka", json!({})).await;
     let baka = opened["sessionId"].as_str().unwrap();
     let change = "changeBakaWorkItem";
     let a = fx.create_session_with_tools("first", &[]).await;

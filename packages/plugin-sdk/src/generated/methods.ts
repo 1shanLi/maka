@@ -7238,11 +7238,6 @@ export interface ServiceMethods {
        * Open this installation's Baka Session, creating it on first use.
        */
       input: {
-        /**
-         * Deprecated wire field retained for client compatibility; ignored on Baka creation
-         * because the Baka workspace is always fixed to the user's home directory.
-         */
-        workspace?: Runtime.AgentWorkspaceSelection | null;
         title?: string | null;
       };
       output:

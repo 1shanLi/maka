@@ -45,7 +45,6 @@ use maka_agent_facts::{
             ToolResultRecipe,
         },
     },
-    tools::ProviderToolProtocol,
 };
 use maka_agent_ports::model::Emission;
 use maka_host_runtime::application::{
@@ -200,7 +199,6 @@ pub(crate) async fn prepare_remote_model(
             service_tier,
             thinking_level,
             session_id: session_id.to_owned(),
-            supports_openai_compatible_responses: true,
         },
     )
     .await
@@ -683,7 +681,6 @@ pub(crate) async fn handle_model_stream(
             service_tier,
             thinking_level,
             session_id,
-            supports_openai_compatible_responses,
         } => {
             let scope = match resolve_peer_scope(&owner.configuration, &peer).await {
                 Ok(scope) => scope,
@@ -715,7 +712,6 @@ pub(crate) async fn handle_model_stream(
                 service_tier,
                 thinking_level,
                 session_id,
-                supports_openai_compatible_responses,
             )
             .await;
             let _ = write_frame_cancellable(
@@ -1158,20 +1154,6 @@ pub(crate) async fn handle_model_stream(
     }
 }
 
-fn remote_provider_tools(
-    protocol: Option<ProviderToolProtocol>,
-    supports_openai_compatible_responses: bool,
-) -> Option<ProviderToolProtocol> {
-    match protocol {
-        Some(ProviderToolProtocol::OpenaiCompatibleResponses)
-            if !supports_openai_compatible_responses =>
-        {
-            Some(ProviderToolProtocol::OpenaiResponses)
-        }
-        other => other,
-    }
-}
-
 async fn prepare_local_for_remote(
     owner: &Arc<Owner>,
     connection_id: String,
@@ -1179,7 +1161,6 @@ async fn prepare_local_for_remote(
     service_tier: Option<String>,
     thinking_level: Option<ThinkingLevel>,
     session_id: String,
-    supports_openai_compatible_responses: bool,
 ) -> Result<RemotePreparedModel, String> {
     let selection = ModelSelection {
         host_root_id: None,
@@ -1207,10 +1188,7 @@ async fn prepare_local_for_remote(
     let provider = source.accepted.provider_identity();
     let public_model = source.accepted.public_model_clone();
     let model_override = source.accepted.model_override_clone();
-    let provider_tools = remote_provider_tools(
-        prepared.provider_tools,
-        supports_openai_compatible_responses,
-    );
+    let provider_tools = prepared.provider_tools;
     Ok(RemotePreparedModel {
         connection_id,
         connection_slug: source.accepted.binding.connection_slug,
@@ -1616,14 +1594,12 @@ mod tests {
     use super::*;
     use crate::owner::settings_test_support::{Boundary, Script, mock_ai, reply};
     use maka_agent_facts::{
-        configuration::{CatalogMutationResult, InputModalities, ModelCapabilities},
-        model::request::ProviderKind,
-        provider::Credential,
+        configuration::CatalogMutationResult, model::request::ProviderKind, provider::Credential,
+        tools::ProviderToolProtocol,
     };
     use maka_config::oauth::enrollment::{LoginCompletion, LoginPreparation};
     use maka_host_runtime::application::{Attachments, RootCallError};
     use maka_model::{ProviderAuth, ProviderConfig, RemoteProviderRoute};
-    use serde::{Deserialize, Serialize};
     use serde_json::json;
     use uuid::Uuid;
 
@@ -1639,39 +1615,6 @@ mod tests {
             provider_session("root", Some(b))
         );
         assert_eq!(provider_session("root", None), "remote:root");
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-    #[serde(rename_all = "snake_case")]
-    enum LegacyProviderToolProtocol {
-        OpenaiResponses,
-        DeepseekResponses,
-        AnthropicMessages,
-    }
-
-    #[derive(Debug, Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct LegacyRemotePreparedModel {
-        provider_tools: Option<LegacyProviderToolProtocol>,
-        protocol: ProviderKind,
-    }
-
-    #[derive(Debug, Deserialize)]
-    #[serde(tag = "kind", content = "payload", rename_all = "snake_case")]
-    enum LegacyModelServerFrame {
-        PreparedModel(Result<Box<LegacyRemotePreparedModel>, String>),
-    }
-
-    #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
-    #[serde(tag = "kind", content = "payload", rename_all = "snake_case")]
-    enum LegacyModelClientFrame {
-        PrepareModel {
-            connection_id: String,
-            model_id: String,
-            service_tier: Option<String>,
-            thinking_level: Option<ThinkingLevel>,
-            session_id: String,
-        },
     }
 
     struct DuplexModelRouter {
@@ -1809,136 +1752,8 @@ mod tests {
         connection.connection_id
     }
 
-    #[test]
-    fn remote_provider_tools_downgrades_only_openai_compatible_responses_when_unsupported() {
-        assert_eq!(
-            remote_provider_tools(Some(ProviderToolProtocol::OpenaiCompatibleResponses), false),
-            Some(ProviderToolProtocol::OpenaiResponses)
-        );
-        assert_eq!(
-            remote_provider_tools(Some(ProviderToolProtocol::OpenaiCompatibleResponses), true),
-            Some(ProviderToolProtocol::OpenaiCompatibleResponses)
-        );
-        for protocol in [
-            Some(ProviderToolProtocol::OpenaiResponses),
-            Some(ProviderToolProtocol::DeepseekResponses),
-            Some(ProviderToolProtocol::AnthropicMessages),
-            None,
-        ] {
-            assert_eq!(remote_provider_tools(protocol, false), protocol);
-            assert_eq!(remote_provider_tools(protocol, true), protocol);
-        }
-    }
-
-    #[test]
-    fn prepare_model_wire_frame_is_forward_and_backward_compatible() {
-        let legacy_json = json!({
-            "kind": "prepare_model",
-            "payload": {
-                "connection_id": "conn-1",
-                "model_id": "grok-4.5",
-                "service_tier": null,
-                "thinking_level": null,
-                "session_id": "sess-1"
-            }
-        });
-        let decoded: ModelClientFrame =
-            serde_json::from_value(legacy_json).expect("decode legacy PrepareModel");
-        match decoded {
-            ModelClientFrame::PrepareModel {
-                connection_id,
-                model_id,
-                supports_openai_compatible_responses,
-                ..
-            } => {
-                assert_eq!(connection_id, "conn-1");
-                assert_eq!(model_id, "grok-4.5");
-                assert!(!supports_openai_compatible_responses);
-            }
-            _ => panic!("expected PrepareModel"),
-        }
-
-        let modern = ModelClientFrame::PrepareModel {
-            connection_id: "conn-1".into(),
-            model_id: "grok-4.5".into(),
-            service_tier: None,
-            thinking_level: None,
-            session_id: "sess-1".into(),
-            supports_openai_compatible_responses: true,
-        };
-        let wire_bytes = serde_json::to_vec(&modern).expect("serialize modern PrepareModel");
-        let legacy_decoded: LegacyModelClientFrame = serde_json::from_slice(&wire_bytes)
-            .expect("legacy peer should ignore supports_openai_compatible_responses");
-        assert_eq!(
-            legacy_decoded,
-            LegacyModelClientFrame::PrepareModel {
-                connection_id: "conn-1".into(),
-                model_id: "grok-4.5".into(),
-                service_tier: None,
-                thinking_level: None,
-                session_id: "sess-1".into(),
-            }
-        );
-    }
-
-    #[test]
-    fn new_peer_decodes_older_host_openai_responses_wire_value() {
-        let sample = RemotePreparedModel {
-            connection_id: "conn-xai".into(),
-            connection_slug: "xai".into(),
-            model: "grok-4.5".into(),
-            service_tier: None,
-            provider_id: "xai".into(),
-            provider: serde_json::from_value(json!({
-                "packageId": maka_providers::api::ID,
-                "entryId": maka_providers::api::ID,
-                "scope": "profile",
-                "name": "xai",
-            }))
-            .expect("provider identity"),
-            adapter: "responses".into(),
-            protocol: ProviderKind::OpenaiResponses,
-            capabilities: ModelCapabilities::default(),
-            input_modalities: InputModalities::default(),
-            media_transport: Default::default(),
-            image_input: None,
-            provider_tools: Some(ProviderToolProtocol::OpenaiResponses),
-            request_compression: Default::default(),
-            options: json!({}),
-            context: None,
-            main_output_limit: None,
-            input_limit: None,
-            thinking_level: None,
-            editing_tools: None,
-            code_language: Default::default(),
-            public_model: None,
-            model_override: None,
-            route_fingerprint: "fp".into(),
-            ephemeral_effort: false,
-            thinking_levels: vec![],
-        };
-        let frame_json =
-            serde_json::to_value(ModelServerFrame::PreparedModel(Ok(Box::new(sample))))
-                .expect("serialize PreparedModel");
-        assert_eq!(
-            frame_json["payload"]["Ok"]["providerTools"],
-            json!("openai_responses")
-        );
-        let decoded: ModelServerFrame =
-            serde_json::from_value(frame_json).expect("modern peer decodes older host frame");
-        match decoded {
-            ModelServerFrame::PreparedModel(Ok(prepared)) => {
-                assert_eq!(
-                    prepared.provider_tools,
-                    Some(ProviderToolProtocol::OpenaiResponses)
-                );
-            }
-            _ => panic!("expected PreparedModel(Ok(..))"),
-        }
-    }
-
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn remote_model_preparation_negotiates_provider_tools_across_old_and_new_peers() {
+    async fn remote_model_preparation_preserves_provider_tools_for_web_search() {
         let fx = Boundary::open(
             mock_ai(Arc::new(Script::default()), |_, _, _| async { reply("ok") }).await,
             false,
@@ -1969,64 +1784,7 @@ mod tests {
         )
         .await;
 
-        // 1. Old peer (omits supports_openai_compatible_responses) + new Host preparing non-OpenAI
-        //    Responses endpoint -> Host downgrades wire value to "openai_responses" so the legacy
-        //    3-variant enum decodes cleanly with no unknown-variant error.
-        let (mut legacy_client, server_stream) = tokio::io::duplex(64 * 1024);
-        let owner_for_legacy = fx.owner.clone();
-        let peer = RootStreamPeer::Server {
-            root_id: "legacy-peer".into(),
-            co_located: true,
-        };
-        let server_task = tokio::spawn(async move {
-            handle_model_stream(
-                owner_for_legacy,
-                peer,
-                Box::new(server_stream),
-                CancellationToken::new(),
-            )
-            .await;
-        });
-        let legacy_request = LegacyModelClientFrame::PrepareModel {
-            connection_id: xai_conn.clone(),
-            model_id: "grok-4.5".into(),
-            service_tier: None,
-            thinking_level: None,
-            session_id: "sess-legacy".into(),
-        };
-        write_frame(&mut legacy_client, &legacy_request)
-            .await
-            .expect("send legacy PrepareModel");
-        let mut legacy_reader = FrameReader::new(legacy_client);
-        let raw_response = legacy_reader
-            .read_blob()
-            .await
-            .expect("read raw PreparedModel")
-            .expect("non-eof PreparedModel");
-        let wire_value: Value =
-            serde_json::from_slice(&raw_response).expect("parse wire PreparedModel JSON");
-        assert_eq!(
-            wire_value["payload"]["Ok"]["providerTools"],
-            json!("openai_responses")
-        );
-        let legacy_frame: LegacyModelServerFrame = serde_json::from_slice(&raw_response).expect(
-            "legacy 3-variant peer should decode PreparedModel without unknown-variant error",
-        );
-        match legacy_frame {
-            LegacyModelServerFrame::PreparedModel(Ok(prepared)) => {
-                assert_eq!(prepared.protocol, ProviderKind::OpenaiResponses);
-                assert_eq!(
-                    prepared.provider_tools,
-                    Some(LegacyProviderToolProtocol::OpenaiResponses)
-                );
-            }
-            LegacyModelServerFrame::PreparedModel(Err(err)) => {
-                panic!("unexpected PrepareModel error: {err}")
-            }
-        }
-        server_task.await.expect("legacy server task");
-
-        // 2. New peer + new Host via prepare_remote_model over RootRouter + duplex.
+        // 1. Prepare canonical OpenAI vs non-OpenAI Responses remote models over RootRouter + duplex.
         let router: Arc<dyn RootRouter> = Arc::new(DuplexModelRouter {
             owner: fx.owner.clone(),
         });
@@ -2064,7 +1822,7 @@ mod tests {
             Some(ProviderToolProtocol::OpenaiCompatibleResponses)
         );
 
-        // 3. Remote ProviderConfig::tool_context() -> maka_web::search::select round-trip.
+        // 2. Remote ProviderConfig::tool_context() -> maka_web::search::select round-trip.
         let web_capture = maka_web_api::contract::Capture {
             available: true,
             source: maka_web_api::settings::Source::Model,

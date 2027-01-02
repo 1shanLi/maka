@@ -3314,7 +3314,6 @@ impl Owner {
                 created: false,
             }));
         }
-        let _ = input.workspace;
         let Some(workspace) = self.default_baka_workspace().await? else {
             return Ok(NativeMutation::Returned(BakaOpened::Rejected {
                 reason: BakaRejection::NoWorkspace,
@@ -4370,62 +4369,8 @@ pub(super) mod prompt_tests {
     }
 
     #[test]
-    fn send_user_fingerprint_preserves_legacy_text_and_attachment_hashes() {
-        #[derive(Serialize)]
-        struct LegacyMessage {
-            text: String,
-            attachments: Vec<String>,
-        }
-
-        // 1. Legacy plain-text call (without and with discovery)
-        let text_msgs = vec![SendUserMessage {
-            text: "Hello".into(),
-            attachments: Vec::new(),
-            choices: None,
-            handoff: None,
-            reply_to_message_id: None,
-        }];
-        let legacy_text = hex::encode(Sha256::digest(
-            serde_json::to_vec(&vec!["Hello"]).expect("legacy text"),
-        ));
-        assert_eq!(
-            send_user_fingerprint(&text_msgs, &[None], &None).expect("fp"),
-            legacy_text
-        );
-
-        let discovery = Some(DiscoveryDecision {
-            record: "rec-1".into(),
-            reason: "important".into(),
-        });
-        let legacy_text_disc = hex::encode(Sha256::digest(
-            serde_json::to_vec(&(&vec!["Hello"], &discovery)).expect("legacy text+disc"),
-        ));
-        assert_eq!(
-            send_user_fingerprint(&text_msgs, &[None], &discovery).expect("fp"),
-            legacy_text_disc
-        );
-
-        // 2. Legacy attachment call without choices must remain byte-for-byte identical
-        let att_msgs = vec![SendUserMessage {
-            text: "See chart".into(),
-            attachments: vec!["attachment:att-1".into()],
-            choices: None,
-            handoff: None,
-            reply_to_message_id: None,
-        }];
-        let legacy_att_msgs = vec![LegacyMessage {
-            text: "See chart".into(),
-            attachments: vec!["attachment:att-1".into()],
-        }];
-        let legacy_att_hash = hex::encode(Sha256::digest(
-            serde_json::to_vec(&(&legacy_att_msgs, &discovery)).expect("legacy att"),
-        ));
-        assert_eq!(
-            send_user_fingerprint(&att_msgs, &[None], &discovery).expect("fp"),
-            legacy_att_hash
-        );
-
-        // 3. Choice-bearing call uses normalized choices (whitespace/newline equivalent -> same hash)
+    fn send_user_fingerprint_normalizes_choices() {
+        // Choice-bearing call uses normalized choices (whitespace/newline equivalent -> same hash)
         let c1 = choices::validate_and_normalize_choice(&choices::SendUserChoiceInput {
             id: None,
             prompt: "Deploy now?".into(),
@@ -5653,15 +5598,8 @@ pub(super) mod prompt_tests {
             }
         };
 
-        // 1. openBaka accepts legacy workspace field for wire compat, but pins Baka to $HOME.
-        let opened = mutate(
-            "openBaka",
-            json!({
-                "title": "Baka Home",
-                "workspace": { "kind": "directory", "path": other_dir.to_string_lossy() }
-            }),
-        )
-        .await;
+        // 1. openBaka pins Baka to $HOME.
+        let opened = mutate("openBaka", json!({ "title": "Baka Home" })).await;
         assert_eq!(opened["kind"], "opened", "{opened}");
         let baka_id = opened["sessionId"].as_str().expect("baka id").to_owned();
 
@@ -6901,12 +6839,7 @@ pub(super) mod prompt_tests {
     pub(in crate::owner) async fn open_baka_on(
         fx: &super::settings_test_support::Boundary,
     ) -> String {
-        let opened = fx
-            .mutate(
-                "openBaka",
-                serde_json::json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-            )
-            .await;
+        let opened = fx.mutate("openBaka", serde_json::json!({})).await;
         assert_eq!(opened["kind"], "opened", "{opened}");
         opened["sessionId"].as_str().expect("baka session").into()
     }

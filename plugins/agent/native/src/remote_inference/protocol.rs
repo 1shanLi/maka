@@ -87,8 +87,6 @@ pub(crate) enum ModelClientFrame {
         service_tier: Option<String>,
         thinking_level: Option<ThinkingLevel>,
         session_id: String,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        supports_openai_compatible_responses: bool,
     },
     StreamStart {
         connection_id: String,
@@ -186,10 +184,6 @@ pub(crate) enum ExternalClientFrame {
         attachments: Vec<RemoteAttachmentManifest>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         history_delivery: Option<crate::executor::external::HistoryDelivery>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        supports_turn_usage_timing: bool,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        supports_acp_protocol: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         supports_context_compacted: bool,
     },

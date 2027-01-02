@@ -170,27 +170,8 @@ pub(super) async fn parse(
 ) -> Result<Outcome, Error> {
     let outcome = match &binding.task {
         NativeTask::Codex { .. } => codex::replay(request, binding, input, stream, output).await,
-        NativeTask::AntigravityAcp { session, prompt_id }
-            if matches!(
-                binding.adapter_version,
-                AGY_ACP_VERSION | CONTEXT_VERSION | SESSION_TITLE_VERSION | LIVE_TURN_USAGE_VERSION
-            ) =>
-        {
-            agy_acp::replay(
-                binding.adapter_version >= CONTEXT_VERSION,
-                binding.adapter_version >= SESSION_TITLE_VERSION,
-                binding.adapter_version >= LIVE_TURN_USAGE_VERSION,
-                session,
-                *prompt_id,
-                input,
-                stream,
-                output,
-            )
-            .await
-        }
-        NativeTask::AntigravityAcp { .. } => Err(Error::Unknown),
-        NativeTask::ClaudeStream { .. } => {
-            claude::replay(binding, admitted_steering_batches, input, stream, output).await
+        NativeTask::AntigravityAcp { session, prompt_id } => {
+            agy_acp::replay(session, *prompt_id, input, stream, output).await
         }
         NativeTask::CustomAcp {
             session,
@@ -208,7 +189,7 @@ pub(super) async fn parse(
             )
             .await
         }
-        NativeTask::Claude { .. } | NativeTask::ClaudePty { .. } => Err(Error::Unknown),
+        NativeTask::ClaudePty { .. } => Err(Error::Unknown),
     }?;
     if matches!(outcome, Outcome::Completed { .. })
         && matches!(

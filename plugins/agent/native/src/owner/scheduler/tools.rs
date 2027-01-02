@@ -1064,12 +1064,7 @@ mod tests {
     async fn automation_baka_runs_workspace_tools_and_delegates_with_remembered_backend() {
         let mock = mock_ai(Arc::default(), |_, _, _| async { reply("ready") }).await;
         let fx = Boundary::open_full(mock, true, "workspace_write", None, None, true, true).await;
-        let baka = fx
-            .mutate(
-                "openBaka",
-                json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-            )
-            .await;
+        let baka = fx.mutate("openBaka", json!({})).await;
         let id = baka["sessionId"].as_str().unwrap();
         let sent = fx
             .send(id, json!({"message":"ready","backend":fx.backend()}))
@@ -2535,12 +2530,7 @@ mod tests {
         let file = std::path::Path::new(&fx.ws_path).join("watch.txt");
         tokio::fs::write(&file, "changed").await.unwrap();
         *read_path.lock().await = file.to_string_lossy().into_owned();
-        let baka = fx
-            .mutate(
-                "openBaka",
-                json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-            )
-            .await;
+        let baka = fx.mutate("openBaka", json!({})).await;
         let id = baka["sessionId"].as_str().unwrap().to_owned();
         let observed = fx.query("observe", json!({"sessionId": id})).await;
         let s = &observed["session"];
@@ -2667,12 +2657,7 @@ mod tests {
     async fn a_check_that_never_starts_stays_out_of_the_sidebar() {
         let mock = mock_ai(Arc::default(), |_, _, _| async { reply("ready") }).await;
         let fx = Boundary::open_full(mock, true, "workspace_write", None, None, true, true).await;
-        let baka = fx
-            .mutate(
-                "openBaka",
-                json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-            )
-            .await;
+        let baka = fx.mutate("openBaka", json!({})).await;
         let id = baka["sessionId"].as_str().unwrap().to_owned();
         let observed = fx.query("observe", json!({"sessionId": id})).await;
         let s = &observed["session"];
@@ -2783,12 +2768,7 @@ mod tests {
     async fn discovery_script_read_only_clears_external_native_access() {
         let mock = mock_ai(Arc::default(), |_, _, _| async { reply("ready") }).await;
         let fx = Boundary::open_full(mock, true, "read_only", None, None, true, false).await;
-        let baka = fx
-            .mutate(
-                "openBaka",
-                json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-            )
-            .await;
+        let baka = fx.mutate("openBaka", json!({})).await;
         let id = baka["sessionId"].as_str().unwrap().to_owned();
         let mut config = fx.owner.session(&id).await.unwrap().configuration;
         config.permissions.access = crate::contract::WorkspaceAccess::DangerFullAccess;
@@ -2843,12 +2823,7 @@ mod tests {
         })
         .await;
         let fx = Boundary::open_full(mock, true, "workspace_write", None, None, true, false).await;
-        let baka = fx
-            .mutate(
-                "openBaka",
-                json!({"workspace":{"kind":"directory","path":fx.ws_path}}),
-            )
-            .await;
+        let baka = fx.mutate("openBaka", json!({})).await;
         let id = baka["sessionId"].as_str().unwrap().to_owned();
         let sent = fx
             .send(

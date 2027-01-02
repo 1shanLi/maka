@@ -2480,12 +2480,7 @@ mod tests {
             assert_host_topology_omitted("room", &last_settings_get(script.all().await));
 
             // 10. External IM channel turn omits Host groups.
-            let opened = fx
-                .mutate(
-                    "openBaka",
-                    json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-                )
-                .await;
+            let opened = fx.mutate("openBaka", json!({})).await;
             assert_eq!(opened["kind"], "opened", "{opened}");
             let baka = opened["sessionId"].as_str().expect("baka id").to_owned();
             let before_channel = script.all().await.len();
@@ -3117,12 +3112,7 @@ mod tests {
                     .expect("set full access defaults"),
                 RuntimePolicyMutationResult::Committed { revision: 1 }
             ));
-            let opened = fx
-                .mutate(
-                    "openBaka",
-                    json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-                )
-                .await;
+            let opened = fx.mutate("openBaka", json!({})).await;
             assert_eq!(opened["kind"], "opened", "{opened}");
             let baka = opened["sessionId"]
                 .as_str()

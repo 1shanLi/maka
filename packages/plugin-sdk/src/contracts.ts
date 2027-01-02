@@ -44266,19 +44266,6 @@ export const contracts: {
             description: "Open this installation's Baka Session, creating it on first use.",
             type: 'object',
             properties: {
-              workspace: {
-                description:
-                  "Deprecated wire field retained for client compatibility; ignored on Baka creation\nbecause the Baka workspace is always fixed to the user's home directory.",
-                anyOf: [
-                  {
-                    $ref: '#/$defs/AgentWorkspaceSelection',
-                  },
-                  {
-                    type: 'null',
-                  },
-                ],
-                default: null,
-              },
               title: {
                 type: ['string', 'null'],
                 minLength: 1,
@@ -44286,80 +44273,6 @@ export const contracts: {
               },
             },
             additionalProperties: false,
-            $defs: {
-              AgentWorkspaceSelection: {
-                oneOf: [
-                  {
-                    description: 'A Git worktree of the directory at `path`, managed by the Host.',
-                    type: 'object',
-                    properties: {
-                      kind: {
-                        type: 'string',
-                        const: 'isolated_git',
-                      },
-                      path: {
-                        type: 'string',
-                        minLength: 1,
-                      },
-                    },
-                    additionalProperties: false,
-                    required: ['kind', 'path'],
-                  },
-                  {
-                    description: 'A registered Project at one of its locations.',
-                    type: 'object',
-                    properties: {
-                      kind: {
-                        type: 'string',
-                        const: 'project',
-                      },
-                      projectId: {
-                        type: 'string',
-                        format: 'uuid',
-                      },
-                      path: {
-                        type: 'string',
-                        minLength: 1,
-                      },
-                    },
-                    additionalProperties: false,
-                    required: ['kind', 'projectId', 'path'],
-                  },
-                  {
-                    description:
-                      "The directory at `path`: absolute, `~` standing for the home directory,\noutside Maka's private state.",
-                    type: 'object',
-                    properties: {
-                      kind: {
-                        type: 'string',
-                        const: 'directory',
-                      },
-                      path: {
-                        type: 'string',
-                        minLength: 1,
-                      },
-                    },
-                    additionalProperties: false,
-                    required: ['kind', 'path'],
-                  },
-                  {
-                    type: 'object',
-                    properties: {
-                      kind: {
-                        type: 'string',
-                        const: 'session',
-                      },
-                      sessionId: {
-                        type: 'string',
-                        minLength: 1,
-                      },
-                    },
-                    additionalProperties: false,
-                    required: ['kind', 'sessionId'],
-                  },
-                ],
-              },
-            },
           },
           output: {
             $schema: 'https://json-schema.org/draft/2020-12/schema',

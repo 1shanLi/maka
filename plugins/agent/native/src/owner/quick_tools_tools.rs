@@ -1457,10 +1457,7 @@ mod tests {
             )
             .await;
             let baka_opened = fx
-                .mutate(
-                    "openBaka",
-                    json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-                )
+                .mutate("openBaka", json!({}))
                 .await;
             assert_eq!(baka_opened["kind"], "opened", "{baka_opened}");
             let baka_session = baka_opened["sessionId"]

@@ -138,11 +138,7 @@ async fn create_session(
 }
 
 async fn open_baka(fx: &Boundary) -> String {
-    fx.mutate(
-        "openBaka",
-        json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-    )
-    .await["sessionId"]
+    fx.mutate("openBaka", json!({})).await["sessionId"]
         .as_str()
         .expect("baka session id")
         .to_owned()

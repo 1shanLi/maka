@@ -764,11 +764,7 @@ mod tests {
     }
 
     async fn open_baka(fx: &Boundary) -> String {
-        fx.mutate(
-            "openBaka",
-            json!({ "workspace": { "kind": "directory", "path": fx.ws_path } }),
-        )
-        .await["sessionId"]
+        fx.mutate("openBaka", json!({})).await["sessionId"]
             .as_str()
             .expect("baka session id")
             .to_owned()
@@ -2053,38 +2049,10 @@ mod tests {
     }
 
     #[test]
-    fn legacy_excluded_admission_and_allow_baka_memory_deserialize_cleanly() {
+    fn legacy_excluded_admission_deserializes_cleanly() {
         let excluded: MemoryAdmission =
             serde_json::from_str("\"excluded\"").expect("legacy excluded must deserialize");
         assert_eq!(excluded, MemoryAdmission::Disabled);
-
-        for legacy_flag in [true, false] {
-            let legacy_json = json!({
-                "allowBakaMemory": legacy_flag,
-                "language": "en",
-                "target": {
-                    "sessionId": "baka_1",
-                    "workspace": { "path": "/tmp" },
-                    "permissions": {
-                        "access": "workspace_write",
-                        "requestPermissions": false
-                    },
-                    "binding": { "id": "00000000-0000-0000-0000-000000000000", "permissionEpoch": 1 },
-                    "boundaryRevision": 1
-                },
-                "selection": {
-                    "executor": "external",
-                    "settings": { "runtime": "antigravity" }
-                },
-                "sandboxCeiling": null
-            });
-            let parsed: crate::owner::scheduler::ExecutorApproval =
-                serde_json::from_value(legacy_json)
-                    .expect("legacy ExecutorApproval with allowBakaMemory must deserialize");
-            assert_eq!(parsed.target.session_id, "baka_1");
-            let reserialized = serde_json::to_value(&parsed).expect("reserialize");
-            assert!(reserialized.get("allowBakaMemory").is_none());
-        }
     }
 
     #[tokio::test]
