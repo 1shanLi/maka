@@ -1035,28 +1035,13 @@ fn migrate_remove_not_your_worker(
             contract: Option<OpContractHeader>,
         }
 
-        let has_req_enc: bool = c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('application_operations') WHERE name = 'request_encoding')",
-            [],
-            |row| row.get(0),
-        )?;
-        let has_content_enc = maka_event_log::content::has_encoding_column(c)?;
-        let op_sql = if has_req_enc {
+        let op_sql =
             "SELECT deployment, namespace, operation, request_json, request_encoding, outcome_content_id
              FROM application_operations
              WHERE outcome_content_id IS NOT NULL
-               AND json_extract(outcome_json, '$.kind') = 'returned'"
-        } else {
-            "SELECT deployment, namespace, operation, request_json, 0, outcome_content_id
-             FROM application_operations
-             WHERE outcome_content_id IS NOT NULL
-               AND json_extract(outcome_json, '$.kind') = 'returned'"
-        };
-        let content_sql = if has_content_enc {
-            "SELECT maka_content_bytes(payload, encoding) FROM contents WHERE id = ?1"
-        } else {
-            "SELECT payload FROM contents WHERE id = ?1"
-        };
+               AND json_extract(outcome_json, '$.kind') = 'returned'";
+        let content_sql =
+            "SELECT maka_content_bytes(payload, encoding) FROM contents WHERE id = ?1";
 
         let mut outcome_cache: HashMap<i64, Option<(String, Vec<u8>)>> = HashMap::new();
         let mut ops_to_update: Vec<(String, String, String, i64)> = Vec::new();

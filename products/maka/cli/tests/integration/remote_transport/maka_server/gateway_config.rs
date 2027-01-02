@@ -2015,7 +2015,7 @@ async fn builtin_server_enables_web_ui_enrolls_local_host_persists_across_restar
             }],
         };
         let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        Client::update_remote_access(socket_3, epoch_3, update(unused)).await.unwrap();
+        Client::update_remote_access_with_receipt(socket_3, epoch_3, update(unused)).await.unwrap();
         loop {
             let status = Client::remote_access_status(socket_3, epoch_3, None).await.unwrap();
             assert_eq!(status.builtin_status.state, BuiltinServerState::Running);
@@ -2027,7 +2027,7 @@ async fn builtin_server_enables_web_ui_enrolls_local_host_persists_across_restar
         }
         let valid = update(relay.http_addr().unwrap());
         let endpoint = valid.relays[0].endpoint.clone();
-        Client::update_remote_access(socket_3, epoch_3, valid).await.unwrap();
+        Client::update_remote_access_with_receipt(socket_3, epoch_3, valid).await.unwrap();
         loop {
             let status = Client::remote_access_status(socket_3, epoch_3, None).await.unwrap();
             assert_eq!(status.directory_role, DirectoryRole::Builtin);
@@ -3975,7 +3975,7 @@ body";
         }
 
         // LeaveServer removes external membership, clears adopted shared skills, and unblocks Built-in Server.
-        Client::leave_server(socket, epoch).await.unwrap();
+        Client::leave_server_with_receipt(socket, epoch).await.unwrap();
         let status_left = Client::remote_access_status(socket, epoch, None)
             .await
             .unwrap();
@@ -4131,7 +4131,7 @@ body";
         use maka_host_runtime::application::host::remote_access::{RemoteAccessUpdate,RemoteRelayUpdate,RelayAuthUpdate};
         let public = maka_remote_transport::server::RelayServer::bind(Some("127.0.0.1:0".parse().unwrap()),None,None,None,None).await.unwrap();
         let url = format!("http://{}/",public.http_addr().unwrap());
-        Client::update_remote_access(socket,epoch,RemoteAccessUpdate{
+        Client::update_remote_access_with_receipt(socket,epoch,RemoteAccessUpdate{
             enabled:true, relay_only:true, relays:vec![RemoteRelayUpdate{
                 endpoint:maka_remote_pairing::RelayEndpoint{url:url.clone(),cert_sha256:None,quic_port:None},
                 ca_der_path:None,auth:RelayAuthUpdate::Keep
@@ -5145,7 +5145,7 @@ async fn builtin_server_ignores_stale_self_relay_and_rejects_self_relay_update()
 
         // Pre-seed a stale Public Relay entry pointing at the built-in server's own loopback relay port.
         let stale_self_relay = format!("http://127.0.0.1:{relay_port}/");
-        Client::update_remote_access(
+        Client::update_remote_access_with_receipt(
             socket,
             epoch,
             RemoteAccessUpdate {
@@ -5320,7 +5320,7 @@ async fn builtin_server_ignores_stale_self_relay_and_rejects_self_relay_update()
 
         // Interactively saving the built-in server's own loopback or advertised relay into Public Relay must be rejected.
         for bad_url in [stale_self_relay, expected_vpn_relay] {
-            let err = match Client::update_remote_access(
+            let err = match Client::update_remote_access_with_receipt(
                 socket,
                 epoch,
                 RemoteAccessUpdate {
@@ -5655,7 +5655,7 @@ async fn builtin_server_with_bearer_public_relay_keeps_server_default_for_unauth
         drop(api_listener);
         drop(relay_listener);
 
-        Client::update_remote_access(
+        Client::update_remote_access_with_receipt(
             socket,
             epoch,
             RemoteAccessUpdate {
@@ -5851,7 +5851,7 @@ async fn builtin_server_with_private_bearer_relay_auto_grants_joined_host_and_de
         drop(api_listener);
         drop(relay_listener);
 
-        Client::update_remote_access(
+        Client::update_remote_access_with_receipt(
             socket_a,
             epoch_a,
             RemoteAccessUpdate {

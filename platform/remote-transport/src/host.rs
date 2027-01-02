@@ -19,7 +19,7 @@
 
 use crate::{
     HOST_ALPN, PeerEndpoint, Relay, Result,
-    peer::{PAIRING_INFO_ALPN, PEER_ACCESS_REVOKED_CODE, export_sas},
+    peer::{PEER_ACCESS_REVOKED_CODE, export_sas},
 };
 use iroh::{Watcher, endpoint::Connection};
 use maka_host_runtime::application::host::{
@@ -78,7 +78,7 @@ impl HostPeerTransport {
             host.device_identity(),
             relays,
             relay_only,
-            vec![PAIRING_INFO_ALPN.to_vec(), HOST_ALPN.to_vec()],
+            vec![HOST_ALPN.to_vec()],
         )
         .await?;
         Ok(Self {
@@ -97,12 +97,12 @@ impl HostPeerTransport {
         F: Fn(Connection) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<()>> + Send + 'static,
     {
-        if matches!(alpn, HOST_ALPN | PAIRING_INFO_ALPN) || self.protocols.contains_key(alpn) {
+        if alpn == HOST_ALPN || self.protocols.contains_key(alpn) {
             return Err("ALPN already registered".into());
         }
         self.protocols
             .insert(alpn.to_vec(), Box::new(move |conn| Box::pin(handler(conn))));
-        let mut alpns = vec![PAIRING_INFO_ALPN.to_vec(), HOST_ALPN.to_vec()];
+        let mut alpns = vec![HOST_ALPN.to_vec()];
         alpns.extend(self.protocols.keys().cloned());
         self.peer.endpoint.set_alpns(alpns);
         Ok(self)
@@ -247,7 +247,7 @@ impl HostPeerTransport {
                                 continue;
                             }
                         };
-                        if !matches!(conn.alpn(), HOST_ALPN | PAIRING_INFO_ALPN) {
+                        if conn.alpn() != HOST_ALPN {
                             if let Some(handler) = self.protocols.get(conn.alpn()) {
                                 protocols.spawn(handler(conn));
                             }

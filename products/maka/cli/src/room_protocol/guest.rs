@@ -633,33 +633,29 @@ impl GuestRooms {
                     let refreshed_from_live = if let Some((link, _inflight)) =
                         self.guest.live_link_in_flight(&join.key_file).await
                     {
-                        if link.client.is_v2() {
-                            match link.client.refresh_routes(&id).await {
-                                Ok(routes) if !routes.relays.is_empty() => {
-                                    if link.routes.would_downgrade_to_loopback(&routes) {
-                                        log::warn!(
-                                            "Ignoring loopback-only refreshed routes for remote room membership {id}"
-                                        );
-                                        !endpoints_differ && !missing_grants
-                                    } else {
-                                        routes.validate_member(&link.local_peer)?;
-                                        self.guest
-                                            .update(
-                                                &id,
-                                                Change::Routes(serde_json::to_string(&routes)?),
-                                            )
-                                            .await?;
-                                        if Guest::link_needs_rebind(&link, &routes) {
-                                            self.subscriptions.lock().unwrap().remove(&id);
-                                        }
-                                        true
+                        match link.client.refresh_routes(&id).await {
+                            Ok(routes) if !routes.relays.is_empty() => {
+                                if link.routes.would_downgrade_to_loopback(&routes) {
+                                    log::warn!(
+                                        "Ignoring loopback-only refreshed routes for remote room membership {id}"
+                                    );
+                                    !endpoints_differ && !missing_grants
+                                } else {
+                                    routes.validate_member(&link.local_peer)?;
+                                    self.guest
+                                        .update(
+                                            &id,
+                                            Change::Routes(serde_json::to_string(&routes)?),
+                                        )
+                                        .await?;
+                                    if Guest::link_needs_rebind(&link, &routes) {
+                                        self.subscriptions.lock().unwrap().remove(&id);
                                     }
+                                    true
                                 }
-                                Err(error) if error.is::<super::Denied>() => return Err(error),
-                                _ => false,
                             }
-                        } else {
-                            false
+                            Err(error) if error.is::<super::Denied>() => return Err(error),
+                            _ => false,
                         }
                     } else {
                         false
@@ -674,17 +670,13 @@ impl GuestRooms {
                         let local_pub = identity.public_key();
                         let bootstrap_ep =
                             PeerEndpoint::bind_room(&identity, &invite.routes).await?;
-                        let refreshed: Result<Option<RoomRoutes>> = async {
+                        let refreshed: Result<RoomRoutes> = async {
                             let client = RoomClient(
                                 bootstrap_ep
                                     .connect_room(&home.peer_id, &invite.routes)
                                     .await?,
                             );
-                            if client.is_v2() {
-                                Ok(Some(client.refresh_routes(&id).await?))
-                            } else {
-                                Ok(None)
-                            }
+                            client.refresh_routes(&id).await
                         }
                         .await;
                         bootstrap_ep.close().await;
@@ -2805,30 +2797,28 @@ fn resolve_bootstrap_refreshed_routes(
     invite_routes: &RoomRoutes,
     current_routes: Option<&RoomRoutes>,
     pending_routes: RoomRoutes,
-    refreshed: Option<RoomRoutes>,
+    refreshed: RoomRoutes,
 ) -> Result<RoomRoutes> {
-    match refreshed {
-        Some(routes) if !routes.relays.is_empty() => {
-            // Only runs after bootstrap_ep connected to and verified home.peer_id over
-            // invite_routes: allow explicit loopback invites to migrate away from a prior
-            // LAN/remote route, while still rejecting loopback responses to remote invites.
-            if invite_routes.would_downgrade_to_loopback(&routes) {
-                log::warn!(
-                    "Ignoring loopback-only refreshed routes for remote room membership {membership_id}"
-                );
-                if let Some(cur) = current_routes.filter(|cur| !cur.is_loopback_only()) {
-                    Ok(cur.clone())
-                } else if invite_routes.has_grants() {
-                    Err("Room host returned loopback-only routes for an authenticated relay".into())
-                } else {
-                    Ok(pending_routes)
-                }
-            } else {
-                routes.validate_member(local_pub)?;
-                Ok(routes)
-            }
+    if refreshed.relays.is_empty() {
+        return Ok(pending_routes);
+    }
+    // Only runs after bootstrap_ep connected to and verified home.peer_id over
+    // invite_routes: allow explicit loopback invites to migrate away from a prior
+    // LAN/remote route, while still rejecting loopback responses to remote invites.
+    if invite_routes.would_downgrade_to_loopback(&refreshed) {
+        log::warn!(
+            "Ignoring loopback-only refreshed routes for remote room membership {membership_id}"
+        );
+        if let Some(cur) = current_routes.filter(|cur| !cur.is_loopback_only()) {
+            Ok(cur.clone())
+        } else if invite_routes.has_grants() {
+            Err("Room host returned loopback-only routes for an authenticated relay".into())
+        } else {
+            Ok(pending_routes)
         }
-        _ => Ok(pending_routes),
+    } else {
+        refreshed.validate_member(local_pub)?;
+        Ok(refreshed)
     }
 }
 
@@ -3091,7 +3081,7 @@ mod tests {
         let loopback_routes = routes_with("http://127.0.0.1:3340/", None);
 
         let (mut host_io, guest_io) = tokio::io::duplex(256);
-        let mut events = Events::from_io(guest_io, true);
+        let mut events = Events::from_io(guest_io);
 
         let persisted = Arc::new(Mutex::new(Vec::<String>::new()));
         let persisted_writer = persisted.clone();
@@ -3131,7 +3121,7 @@ mod tests {
         let next_local_routes = routes_with("https://127.0.0.1:4443/", None);
 
         let (mut host_io, guest_io) = tokio::io::duplex(256);
-        let mut events = Events::from_io(guest_io, true);
+        let mut events = Events::from_io(guest_io);
 
         let persisted = Arc::new(Mutex::new(Vec::<String>::new()));
         let persisted_writer = persisted.clone();
@@ -3198,7 +3188,7 @@ mod tests {
             &auth_invite,
             Some(&valid_member),
             auth_invite.stripped_grants(),
-            Some(loopback.clone()),
+            loopback.clone(),
         )
         .unwrap();
         assert_eq!(kept, valid_member);
@@ -3212,7 +3202,7 @@ mod tests {
                 &auth_invite,
                 Some(&loopback),
                 auth_invite.stripped_grants(),
-                Some(loopback.clone()),
+                loopback.clone(),
             )
             .is_err()
         );
@@ -3268,7 +3258,7 @@ mod tests {
             &loopback_invite,
             Some(&lan_current),
             loopback_invite.stripped_grants(),
-            Some(loopback_member.clone()),
+            loopback_member.clone(),
         )
         .unwrap();
         assert_eq!(migrated, loopback_member);

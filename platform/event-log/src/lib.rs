@@ -153,6 +153,7 @@ pub struct EventLog {
     checkpoint: Option<root_store::checkpoints::authority::Authority>,
     // The independent owner drains SQLite work and closes the connection before releasing its lease.
     connection: OwnedConnection,
+    purpose: OpenPurpose,
     root_owner: Option<Arc<root::RootOwner>>,
     operation_live: Arc<applications::operations::LiveOperations>,
     commits: commits::CommitHub,
@@ -180,6 +181,7 @@ impl EventLog {
             connection: self.connection.scoped(custody.clone()),
             expected_session: self.expected_session.clone(),
             checkpoint: self.checkpoint.clone(),
+            purpose: self.purpose,
             root_owner: self.root_owner.clone(),
             operation_live: self.operation_live.clone(),
             commits: self.commits.clone(),
@@ -337,6 +339,7 @@ impl EventLog {
             expected_session: None,
             checkpoint: None,
             connection,
+            purpose,
             root_owner,
             operation_live,
             commits: commits::CommitHub::new(),

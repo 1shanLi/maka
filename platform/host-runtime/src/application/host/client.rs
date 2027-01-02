@@ -829,17 +829,6 @@ impl Client {
         }
     }
 
-    pub async fn update_remote_access(
-        address: &Path,
-        epoch: Uuid,
-        update: super::remote_access::RemoteAccessUpdate,
-    ) -> Result<super::remote_access::RemoteAccessConfig> {
-        match control(address, Some(epoch), Request::UpdateRemoteAccess(update)).await? {
-            Response::RemoteAccessUpdated(result) => result,
-            _ => Err("Host remote access update response mismatch".into()),
-        }
-    }
-
     pub async fn update_remote_access_with_receipt(
         address: &Path,
         epoch: Uuid,
@@ -875,13 +864,6 @@ impl Client {
         match control(address, Some(epoch), Request::BuiltinServerStatus).await? {
             Response::BuiltinServerStatus(result) => result,
             _ => Err("unexpected Host response to built-in server status".into()),
-        }
-    }
-
-    pub async fn leave_server(address: &Path, epoch: Uuid) -> Result<()> {
-        match control(address, Some(epoch), Request::LeaveServer).await? {
-            Response::ServerLeft(result) => result,
-            _ => Err("unexpected Host response to server leave".into()),
         }
     }
 

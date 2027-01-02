@@ -17,14 +17,14 @@
  * under the License.
  */
 
-use crate::{ROOM_ALPN, ROOM_ALPN_V2, Result, TlsTrust, tls};
+use crate::{ROOM_ALPN_V2, Result, TlsTrust, tls};
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
     Watcher,
     dns::DnsResolver,
     endpoint::{
-        ConnectError, ConnectOptions, ConnectingError, Connection, ConnectionError,
-        ConnectionStats, QuicTransportConfig, RecvStream, SendStream, VarInt, presets,
+        ConnectError, ConnectingError, Connection, ConnectionError, ConnectionStats,
+        QuicTransportConfig, RecvStream, SendStream, VarInt, presets,
     },
 };
 use iroh_relay::{
@@ -138,8 +138,6 @@ use tokio::{
 };
 
 pub const HOST_ALPN: &[u8] = b"maka/host/v1";
-// A negotiated pre-redeem metadata query; the v1 ticket and redemption wire stay unchanged.
-pub(crate) const PAIRING_INFO_ALPN: &[u8] = b"maka/host/v1/pairing-info";
 pub(crate) const PEER_ACCESS_REVOKED_CODE: u32 = 1;
 pub(crate) const LOCAL_ACCESS_BLOCKED_CODE: u32 = 2;
 
@@ -321,12 +319,8 @@ impl PeerEndpoint {
         host_key: &DevicePublicKey,
         addrs: impl IntoIterator<Item = std::net::SocketAddr>,
     ) -> Result<PeerConnection> {
-        self.connect_via(
-            host_key,
-            addrs.into_iter().map(TransportAddr::Ip),
-            ConnectOptions::default(),
-        )
-        .await
+        self.connect_via(host_key, addrs.into_iter().map(TransportAddr::Ip))
+            .await
     }
 
     pub fn room_relays(routes: &RoomRoutes) -> Result<Vec<Relay>> {
@@ -583,22 +577,6 @@ impl PeerEndpoint {
         Ok(self.endpoint.connect(target, alpn).await?)
     }
 
-    fn is_alpn_rejected(error: &(dyn std::error::Error + 'static)) -> bool {
-        let mut cursor: Option<&(dyn std::error::Error + 'static)> = Some(error);
-        while let Some(current) = cursor {
-            let msg = current.to_string().to_ascii_lowercase();
-            if msg.contains("error 120:")
-                || msg.contains("no application protocol")
-                || msg.contains("doesn't support any known protocol")
-                || msg.contains("0x178")
-            {
-                return true;
-            }
-            cursor = current.source();
-        }
-        false
-    }
-
     pub(crate) async fn connect_delegated(
         &self,
         peer: &str,
@@ -692,18 +670,8 @@ impl PeerEndpoint {
     }
 
     pub async fn connect_room(&self, peer_id: &str, routes: &RoomRoutes) -> Result<Connection> {
-        match self
-            .connect_routes_alpn(peer_id, routes, ROOM_ALPN_V2)
+        self.connect_routes_alpn(peer_id, routes, ROOM_ALPN_V2)
             .await
-        {
-            Ok(conn) => Ok(conn),
-            Err(error)
-                if !self.has_relay_auth_denied() && Self::is_alpn_rejected(error.as_ref()) =>
-            {
-                self.connect_routes_alpn(peer_id, routes, ROOM_ALPN).await
-            }
-            Err(error) => Err(error),
-        }
     }
 
     fn require_relays(&self) -> Result<()> {
@@ -723,8 +691,7 @@ impl PeerEndpoint {
             .cloned()
             .map(TransportAddr::Relay)
             .collect();
-        self.connect_via(host_key, addrs, ConnectOptions::default())
-            .await
+        self.connect_via(host_key, addrs).await
     }
 
     #[cfg(feature = "host")]
@@ -839,12 +806,8 @@ impl PeerEndpoint {
             .find(|(_, endpoint)| *endpoint == route)
             .map(|(url, _)| url.clone())
             .ok_or("relay is not configured on this endpoint")?;
-        self.with_relay_auth(self.connect_via(
-            host_key,
-            [TransportAddr::Relay(url)],
-            ConnectOptions::default(),
-        ))
-        .await
+        self.with_relay_auth(self.connect_via(host_key, [TransportAddr::Relay(url)]))
+            .await
     }
 
     pub async fn connect_routes(
@@ -864,7 +827,7 @@ impl PeerEndpoint {
         if matching.is_empty() {
             return Err("no matching relay is configured on this endpoint".into());
         }
-        self.with_relay_auth(self.connect_via(host_key, matching, ConnectOptions::default()))
+        self.with_relay_auth(self.connect_via(host_key, matching))
             .await
     }
 
@@ -1065,19 +1028,12 @@ impl PeerEndpoint {
         &self,
         host_key: &DevicePublicKey,
         addresses: impl IntoIterator<Item = TransportAddr>,
-        options: ConnectOptions,
     ) -> Result<PeerConnection> {
         let expected = EndpointId::from_bytes(host_key.as_bytes())?;
         let target = EndpointAddr::new(expected).with_addrs(addresses);
         // Dial immediately. Waiting for online here would serialize the relay
         // handshake behind local UDP address discovery on a cold endpoint.
-        let dial = async {
-            let connecting = self
-                .endpoint
-                .connect_with_opts(target, HOST_ALPN, options)
-                .await?;
-            Ok::<_, ConnectError>(connecting.await?)
-        };
+        let dial = self.endpoint.connect(target, HOST_ALPN);
         let conn = dial
             .await
             .map_err(|cause| -> Box<dyn std::error::Error + Send + Sync> {
@@ -1134,12 +1090,8 @@ impl PeerEndpoint {
         if routes.is_empty() {
             return Err("pairing ticket does not name a configured relay".into());
         }
-        self.connect_via(
-            &parse_peer_id(&payload.host_peer_id)?,
-            routes,
-            ConnectOptions::new().with_additional_alpns(vec![PAIRING_INFO_ALPN.to_vec()]),
-        )
-        .await
+        self.connect_via(&parse_peer_id(&payload.host_peer_id)?, routes)
+            .await
     }
 
     pub async fn close(&self) {
@@ -1334,10 +1286,6 @@ impl PeerConnection {
         Ok(join(recv, send))
     }
 
-    pub fn supports_pairing_info(&self) -> bool {
-        self.conn.alpn() == PAIRING_INFO_ALPN
-    }
-
     pub fn export_sas(&self) -> Result<String> {
         export_sas(&self.conn, &self.host_key, &self.client_key)
     }
@@ -1518,11 +1466,8 @@ mod tests {
             assert_ne!(imposter.id().as_bytes(), target.as_bytes());
             let identity = DeviceIdentity::generate().unwrap();
             let client = PeerEndpoint::bind_direct(&identity, vec![]).await.unwrap();
-            let dial = client.connect_via(
-                &target,
-                [TransportAddr::Ip(imposter.bound_sockets()[0])],
-                ConnectOptions::default(),
-            );
+            let dial =
+                client.connect_via(&target, [TransportAddr::Ip(imposter.bound_sockets()[0])]);
             let accept = async { imposter.accept().await.unwrap().await };
             let (client_result, server_result) = tokio::join!(dial, accept);
             assert!(
@@ -1678,11 +1623,7 @@ mod tests {
             });
 
             let peer = client
-                .connect_via(
-                    &server_id.public_key(),
-                    server_addrs,
-                    ConnectOptions::default(),
-                )
+                .connect_via(&server_id.public_key(), server_addrs)
                 .await
                 .unwrap();
 
@@ -1760,11 +1701,7 @@ mod tests {
             });
 
             let peer = client
-                .connect_via(
-                    &server_id.public_key(),
-                    [server_addr],
-                    ConnectOptions::default(),
-                )
+                .connect_via(&server_id.public_key(), [server_addr])
                 .await
                 .unwrap();
 

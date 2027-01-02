@@ -498,37 +498,9 @@ struct Record {
     observation: OperationObservation,
 }
 fn read(connection: &Connection, reference: &RecoveryRef) -> Result<Option<Record>, StoreError> {
-    read_inner(connection, reference, true, true)
-}
-fn read_compat(
-    connection: &Connection,
-    reference: &RecoveryRef,
-) -> Result<Option<Record>, StoreError> {
-    let has_content_enc = crate::content::has_encoding_column(connection)?;
-    let has_request_enc: bool = connection
-        .prepare_cached(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('application_operations') WHERE name = 'request_encoding')",
-        )?
-        .query_row([], |row| row.get(0))?;
-    read_inner(connection, reference, has_content_enc, has_request_enc)
-}
-fn read_inner(
-    connection: &Connection,
-    reference: &RecoveryRef,
-    has_content_enc: bool,
-    has_request_enc: bool,
-) -> Result<Option<Record>, StoreError> {
     let namespace = serde_json::to_string(&reference.namespace)?;
-    let sql = match (has_request_enc, has_content_enc) {
-        (true, true) => "SELECT source_revision, contract_digest, request_json, request_encoding, outcome_json, cleanup_json, maka_content_bytes(c.payload, c.encoding) AS outcome_value
-            FROM application_operations o LEFT JOIN contents c ON c.id=o.outcome_content_id WHERE deployment=? AND namespace=? AND operation=?",
-        (true, false) => "SELECT source_revision, contract_digest, request_json, request_encoding, outcome_json, cleanup_json, c.payload AS outcome_value
-            FROM application_operations o LEFT JOIN contents c ON c.id=o.outcome_content_id WHERE deployment=? AND namespace=? AND operation=?",
-        (false, true) => "SELECT source_revision, contract_digest, request_json, 0, outcome_json, cleanup_json, maka_content_bytes(c.payload, c.encoding) AS outcome_value
-            FROM application_operations o LEFT JOIN contents c ON c.id=o.outcome_content_id WHERE deployment=? AND namespace=? AND operation=?",
-        (false, false) => "SELECT source_revision, contract_digest, request_json, 0, outcome_json, cleanup_json, c.payload AS outcome_value
-            FROM application_operations o LEFT JOIN contents c ON c.id=o.outcome_content_id WHERE deployment=? AND namespace=? AND operation=?",
-    };
+    let sql = "SELECT source_revision, contract_digest, request_json, request_encoding, outcome_json, cleanup_json, maka_content_bytes(c.payload, c.encoding) AS outcome_value
+        FROM application_operations o LEFT JOIN contents c ON c.id=o.outcome_content_id WHERE deployment=? AND namespace=? AND operation=?";
     let row = connection
         .prepare_cached(sql)?
         .query_row(
@@ -1016,8 +988,7 @@ impl EventLog {
         let reference = reference.clone();
         self.connection
             .read(move |connection| {
-                read_compat(connection, &reference)
-                    .map(|record| record.map(|record| record.observation))
+                read(connection, &reference).map(|record| record.map(|record| record.observation))
             })
             .await
     }

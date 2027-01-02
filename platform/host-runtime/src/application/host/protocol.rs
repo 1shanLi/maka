@@ -189,10 +189,8 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         invite_id: Option<String>,
     },
-    UpdateRemoteAccess(super::remote_access::RemoteAccessUpdate),
     UpdateRemoteAccessWithReceipt(super::remote_access::RemoteAccessUpdate),
     JoinServer(super::remote_access::JoinServer),
-    LeaveServer,
     LeaveServerWithReceipt,
     BuiltinServerStatus,
     UpdateBuiltinServer(super::remote_access::BuiltinServerConfig),
@@ -271,10 +269,8 @@ pub enum Response {
     HostUpdate(Result<super::update::Status>),
     ComputerPermissionRequested(Result<()>),
     RemoteAccessStatus(Result<Box<super::remote_access::RemoteAccessStatus>>),
-    RemoteAccessUpdated(Result<super::remote_access::RemoteAccessConfig>),
     RemoteAccessUpdatedReceipt(Result<super::remote_access::RemoteAccessUpdateReceipt>),
     ServerJoined(Result<super::remote_access::JoinedServer>),
-    ServerLeft(Result<()>),
     ServerLeftReceipt(Result<super::remote_access::LeftServer>),
     BuiltinServerStatus(Result<super::remote_access::BuiltinServerStatus>),
     BuiltinServerUpdated(Result<super::remote_access::BuiltinServerStatus>),
@@ -357,49 +353,7 @@ mod tests {
     };
 
     #[test]
-    fn legacy_remote_access_and_leave_wire_shapes_remain_unchanged() {
-        let legacy_left = Response::ServerLeft(Ok(()));
-        let left_value = serde_json::to_value(&legacy_left).unwrap();
-        assert_eq!(
-            left_value,
-            serde_json::json!({"kind": "server_left", "value": {"Ok": null}})
-        );
-        let decoded_left: Response =
-            serde_json::from_str(r#"{"kind":"server_left","value":{"Ok":null}}"#).unwrap();
-        assert!(matches!(decoded_left, Response::ServerLeft(Ok(()))));
-
-        let legacy_updated = Response::RemoteAccessUpdated(Ok(RemoteAccessConfig {
-            enabled: true,
-            relay_only: false,
-            relays: Vec::new(),
-        }));
-        let value = serde_json::to_value(&legacy_updated).unwrap();
-        assert_eq!(
-            value,
-            serde_json::json!({
-                "kind": "remote_access_updated",
-                "value": {
-                    "Ok": {
-                        "enabled": true,
-                        "relayOnly": false,
-                        "relays": []
-                    }
-                }
-            })
-        );
-        let decoded_updated: Response = serde_json::from_value(value).unwrap();
-        assert!(matches!(
-            decoded_updated,
-            Response::RemoteAccessUpdated(Ok(RemoteAccessConfig {
-                enabled: true,
-                relay_only: false,
-                ..
-            }))
-        ));
-    }
-
-    #[test]
-    fn receipt_variants_round_trip_without_colliding_with_legacy_variants() {
+    fn receipt_variants_round_trip() {
         let req_leave: Request =
             serde_json::from_str(&serde_json::to_string(&Request::LeaveServerWithReceipt).unwrap())
                 .unwrap();

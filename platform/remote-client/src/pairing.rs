@@ -156,12 +156,9 @@ impl PendingPairing {
         let sas = connection
             .export_sas()
             .map_err(RemoteClientError::Transport)?;
-        let supports_pairing_info = connection.supports_pairing_info();
         let link = Link::peer(endpoint, connection);
         crate::DialStage::note_path(&link);
-        if supports_pairing_info {
-            profile.set_platform(pairing_platform(&link).await?);
-        }
+        profile.set_platform(pairing_platform(&link).await?);
         Ok(Self {
             ticket,
             profile,

@@ -329,8 +329,12 @@ pub(super) async fn leave_maka_server(
     drop(this);
     execute(owner.clone(), async move {
         match role.as_str() {
-            "host" => match owner.client().host_control(Request::LeaveServer).await? {
-                Response::ServerLeft(value) => value,
+            "host" => match owner
+                .client()
+                .host_control(Request::LeaveServerWithReceipt)
+                .await?
+            {
+                Response::ServerLeftReceipt(value) => value.map(|_| ()),
                 _ => Err("unexpected Maka Server leave response".into()),
             },
             "fleet" if owner.is_desktop_local_host().await => owner.fleet.leave_server().await,
@@ -405,7 +409,7 @@ pub(super) async fn control(
                 peer_id,
                 allowed,
             },
-            Action::Update(update) => Request::UpdateRemoteAccess(update),
+            Action::Update(update) => Request::UpdateRemoteAccessWithReceipt(update),
             Action::BuiltinServerInvite(req) => Request::BuiltinServerInvite(req),
         };
         let response = owner.client().host_control(request).await?;
@@ -418,7 +422,7 @@ pub(super) async fn control(
                     None
                 },
             }),
-            Response::RemoteAccessUpdated(value) => to_value(value?),
+            Response::RemoteAccessUpdatedReceipt(value) => to_value(value?.config),
             Response::BuiltinServerInvited(value) => to_value(value?),
             Response::PeerPairingInvite(value) => to_value(value?),
             Response::PeerAccess(value) => to_value(

@@ -1008,14 +1008,6 @@ impl Host {
                 )
                 .await
             }
-            Request::UpdateRemoteAccess(update) => {
-                self.require_host_management(&authority).await?;
-                let result = self
-                    .request_remote_access_update(update)
-                    .await
-                    .map(|receipt| receipt.config);
-                wire::write(&mut output, &Response::RemoteAccessUpdated(result)).await
-            }
             Request::UpdateRemoteAccessWithReceipt(update) => {
                 self.require_host_management(&authority).await?;
                 wire::write(
@@ -1030,11 +1022,6 @@ impl Host {
                 self.require_host_management(&authority).await?;
                 let result = self.request_server_join(request).await;
                 wire::write(&mut output, &Response::ServerJoined(result)).await
-            }
-            Request::LeaveServer => {
-                self.require_host_management(&authority).await?;
-                let result = self.request_server_leave().await.map(|_| ());
-                wire::write(&mut output, &Response::ServerLeft(result)).await
             }
             Request::LeaveServerWithReceipt => {
                 self.require_host_management(&authority).await?;

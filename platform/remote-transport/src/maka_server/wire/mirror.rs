@@ -157,8 +157,6 @@ pub struct MirrorSync {
     /// Server-side mirror storage policy effective for this Host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub policy: Option<MirrorSyncPolicy>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub supports_history_digests: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]

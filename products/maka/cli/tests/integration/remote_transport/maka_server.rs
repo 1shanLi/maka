@@ -962,7 +962,7 @@ async fn running_host_joins_and_disconnects_a_revoked_host() {
         let public=Server::spawn(config).await.unwrap();
         let b=maka_remote_pairing::RelayEndpoint{url:format!("http://{}/",public.http_addr().unwrap()),cert_sha256:None,quic_port:None};
         let update = |enabled|RemoteAccessUpdate{enabled,relay_only:true,relays:vec![RemoteRelayUpdate{endpoint:b.clone(),ca_der_path:None,auth:RelayAuthUpdate::Keep}]};
-        Client::update_remote_access(&socket,local.epoch(),update(true)).await.unwrap();
+        Client::update_remote_access_with_receipt(&socket,local.epoch(),update(true)).await.unwrap();
         loop {
             let directory = client.directory(admin).await.unwrap();
             let entry=directory.hosts.iter().find(|h|h.peer_id.as_str()==live_peer).unwrap();
@@ -1004,7 +1004,7 @@ async fn running_host_joins_and_disconnects_a_revoked_host() {
         public.shutdown().await.unwrap();
         // When Joined reuses the Server's own relay in PublicRelay, personal pairing must work on that shared transport.
         let shared_route = ready.relay_urls[0].clone();
-        Client::update_remote_access(
+        Client::update_remote_access_with_receipt(
             &socket,
             local.epoch(),
             RemoteAccessUpdate {
@@ -1080,7 +1080,7 @@ async fn running_host_joins_and_disconnects_a_revoked_host() {
             "SAS notice must clear after shared-relay pairing redemption"
         );
         personal_ep.close().await;
-        Client::update_remote_access(&socket,local.epoch(),update(false)).await.unwrap();
+        Client::update_remote_access_with_receipt(&socket,local.epoch(),update(false)).await.unwrap();
 
         let local_membership: Value = serde_json::from_slice(
             &tokio::fs::read(sandbox.root.join("maka-server.json"))

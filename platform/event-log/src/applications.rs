@@ -565,6 +565,7 @@ impl EventLog {
             return Err(invalid("invalid deployment"));
         }
         let owner = std::sync::Arc::downgrade(self.root_owner.as_ref().expect("owned source Root"));
+        let allow_pre_v63 = self.purpose == crate::OpenPurpose::ApplicationInspection;
         let raw = self
             .connection
             .read(move |connection| {
@@ -572,9 +573,14 @@ impl EventLog {
                 let Some(metadata) = read_metadata(&tx, domain, deployment, revision)? else {
                     return Ok(None);
                 };
+                let has_encoding = if allow_pre_v63 {
+                    crate::content::has_encoding_column(&tx)?
+                } else {
+                    true
+                };
                 let mut raw_packages = Vec::with_capacity(metadata.packages.len());
                 for reference in &metadata.packages {
-                    let files = read_package_files(&tx, reference)?;
+                    let files = read_package_files_with_encoding(&tx, reference, has_encoding)?;
                     raw_packages.push((reference.clone(), files));
                 }
                 tx.commit()?;
@@ -682,7 +688,15 @@ fn read_package_files(
     connection: &Connection,
     reference: &PackageRef,
 ) -> Result<BTreeMap<String, Vec<u8>>, StoreError> {
-    let sql = if crate::content::has_encoding_column(connection)? {
+    read_package_files_with_encoding(connection, reference, true)
+}
+
+fn read_package_files_with_encoding(
+    connection: &Connection,
+    reference: &PackageRef,
+    has_encoding: bool,
+) -> Result<BTreeMap<String, Vec<u8>>, StoreError> {
+    let sql = if has_encoding {
         "SELECT path, CASE WHEN typeof(c.payload) = 'blob' THEN maka_content_bytes(c.payload, c.encoding) END AS payload
         FROM application_package_files f JOIN contents c ON c.id=f.content_id
         WHERE f.id = ? AND f.revision = ? ORDER BY f.path"
@@ -791,4 +805,105 @@ async fn replacing_source_rejects_corrupt_package_without_advancing_head() {
     ));
     assert_eq!(log.application_head(deployment).await.unwrap(), Some(head));
     log.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn for_application_inspection_reads_pre_v63_database_without_encoding_column() {
+    use crate::root::{ROOT_DATABASE, RootNamespaces, RootOwner};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("root");
+    let namespaces = RootNamespaces {
+        ownership: temp.path().join("owners"),
+        control: temp.path().join("control"),
+    };
+    let owner = Arc::new(RootOwner::create(&root, &namespaces).unwrap());
+    let pre_v63: Vec<_> = crate::ROOT_MIGRATIONS
+        .iter()
+        .copied()
+        .filter(|m| m.version < 63)
+        .collect();
+    let log = EventLog::open_owned(
+        &root.join(ROOT_DATABASE),
+        Some(owner.clone()),
+        crate::OpenPurpose::Execution,
+        &pre_v63,
+    )
+    .await
+    .unwrap();
+    let manifest = json!({
+        "schemaVersion": 1,
+        "id": "test.base",
+        "displayName": "Base",
+        "application": {"composition": {"parameters": {}, "imports": {}, "exports": {}, "children": {}}}
+    });
+    let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+    let package = Package::new(BTreeMap::from([(
+        maka_packages::MANIFEST_FILE.into(),
+        manifest_bytes.clone(),
+    )]))
+    .unwrap();
+    let pkg_ref = package.application_ref();
+    let input: Input = serde_json::from_value(json!({
+        "base": {"package": pkg_ref},
+        "instances": {}
+    }))
+    .unwrap();
+    let deployment = Uuid::new_v4();
+    let input_json = serde_json::to_string(&input).unwrap();
+    let digest = "pre-v63-manifest-digest";
+    log.connection
+        .run(move |db| {
+            assert!(!crate::content::has_encoding_column(db)?);
+            db.execute(
+                "INSERT INTO contents (content_sha256, payload) VALUES (?1, ?2)",
+                params![digest, manifest_bytes],
+            )?;
+            let cid = db.last_insert_rowid();
+            db.execute(
+                "INSERT INTO application_packages (id, revision) VALUES (?1, ?2)",
+                params![&pkg_ref.id, &pkg_ref.revision],
+            )?;
+            db.execute(
+                "INSERT INTO application_package_files (id, revision, path, content_id) VALUES (?1, ?2, ?3, ?4)",
+                params![&pkg_ref.id, &pkg_ref.revision, maka_packages::MANIFEST_FILE, cid],
+            )?;
+            let dep_id = deployment.to_string();
+            db.execute(
+                "INSERT INTO application_sources (deployment, revision, input_json, remote_exports_json) VALUES (?1, 1, ?2, '[]')",
+                params![&dep_id, &input_json],
+            )?;
+            db.execute(
+                "INSERT INTO application_deployments (id, revision) VALUES (?1, 1)",
+                params![&dep_id],
+            )?;
+            db.execute(
+                "INSERT INTO application_source_packages (deployment, source_revision, id, revision) VALUES (?1, 1, ?2, ?3)",
+                params![&dep_id, &pkg_ref.id, &pkg_ref.revision],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    log.close().await.unwrap();
+    drop(owner);
+
+    let inspect_owner = Arc::new(RootOwner::open_existing(&root, &namespaces).unwrap());
+    let inspected = EventLog::for_application_inspection(inspect_owner)
+        .await
+        .unwrap();
+    let loaded = inspected
+        .load_application(deployment)
+        .await
+        .unwrap()
+        .expect("pre-v63 deployment must load under for_application_inspection");
+    assert_eq!(loaded.source().reference.deployment, deployment);
+    assert_eq!(loaded.source().reference.revision, 1);
+    inspected.close().await.unwrap();
+
+    // Confirm inspection did not run forward migrations.
+    let db = Connection::open(root.join(ROOT_DATABASE)).unwrap();
+    assert!(!crate::content::has_encoding_column(&db).unwrap());
 }

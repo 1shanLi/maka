@@ -26,7 +26,6 @@ use tokio::{
 
 pub mod mux;
 pub const ROOM_ALPN_V3: &[u8] = b"maka-room/v3";
-pub const ROOM_ALPN: &[u8] = b"maka-room/v1";
 pub const ROOM_ALPN_V2: &[u8] = b"maka-room/v2";
 pub const MODEL_SHARE_ALPN_V1: &[u8] = b"maka-model-share/v1";
 pub type RoomConnection = iroh::endpoint::Connection;
@@ -149,11 +148,7 @@ mod tests {
         timeout(Duration::from_secs(10), async {
             let home = PeerEndpoint::bind_direct(
                 &DeviceIdentity::generate()?,
-                vec![
-                    HOST_ALPN.to_vec(),
-                    ROOM_ALPN_V2.to_vec(),
-                    ROOM_ALPN.to_vec(),
-                ],
+                vec![HOST_ALPN.to_vec(), ROOM_ALPN_V2.to_vec()],
             )
             .await?;
             let routes = RoomRoutes {
@@ -162,34 +157,6 @@ mod tests {
             };
             exchange(&home, &routes).await?;
             home.close().await;
-            Ok(())
-        })
-        .await?
-    }
-
-    #[tokio::test]
-    async fn room_client_falls_back_to_v1_alpn_against_legacy_home() -> Result<()> {
-        timeout(Duration::from_secs(10), async {
-            let legacy_home =
-                PeerEndpoint::bind_direct(&DeviceIdentity::generate()?, vec![ROOM_ALPN.to_vec()])
-                    .await?;
-            let routes = RoomRoutes {
-                relays: vec![],
-                direct_addrs: legacy_home.addr().ip_addrs().copied().collect(),
-            };
-            let guest = PeerEndpoint::bind_room(&DeviceIdentity::generate()?, &routes).await?;
-            let id = legacy_home.addr().id.to_string();
-            let (client, server) = tokio::try_join!(guest.connect_room(&id, &routes), async {
-                loop {
-                    if let Ok(conn) = legacy_home.accept().await.unwrap().await {
-                        break Result::Ok(conn);
-                    }
-                }
-            })?;
-            assert_eq!(server.alpn(), ROOM_ALPN);
-            assert_eq!(client.alpn(), ROOM_ALPN);
-            guest.close().await;
-            legacy_home.close().await;
             Ok(())
         })
         .await?
@@ -217,7 +184,7 @@ mod tests {
                 &DeviceIdentity::generate()?,
                 &[Relay::new(&route, None, None)?],
                 false,
-                vec![ROOM_ALPN_V2.to_vec(), ROOM_ALPN.to_vec()],
+                vec![ROOM_ALPN_V2.to_vec()],
             )
             .await?;
             let mut routes = RoomRoutes::from_endpoints(home.wait_for_relay().await?, vec![]);

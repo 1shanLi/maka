@@ -1070,7 +1070,7 @@ async fn local_pairing_invite_grants_only_the_redeeming_native_peer_and_can_be_r
         Request::RemoteAccessStatus {
             invite_id: Some("invite".into()),
         },
-        Request::UpdateRemoteAccess(
+        Request::UpdateRemoteAccessWithReceipt(
             maka_host_runtime::application::host::remote_access::RemoteAccessUpdate {
                 enabled: false,
                 relay_only: false,
@@ -1090,7 +1090,7 @@ async fn local_pairing_invite_grants_only_the_redeeming_native_peer_and_can_be_r
                 companion_device: None,
             },
         ),
-        Request::LeaveServer,
+        Request::LeaveServerWithReceipt,
         Request::BuiltinServerInvite(
             maka_host_runtime::application::host::remote_access::BuiltinServerInviteRequest {
                 role: maka_host_runtime::application::host::remote_access::BuiltinServerInviteRole::Device,

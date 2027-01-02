@@ -47,7 +47,7 @@ pub use peer::{
     sleep_resume_detected, transport_diagnostic,
 };
 pub use room::{
-    MODEL_SHARE_ALPN_V1, ROOM_ALPN, ROOM_ALPN_V2, ROOM_ALPN_V3, RoomConnection, RoomLinkMetrics,
+    MODEL_SHARE_ALPN_V1, ROOM_ALPN_V2, ROOM_ALPN_V3, RoomConnection, RoomLinkMetrics,
     RoomRecvStream, RoomSendStream, mux, room_link_metrics, room_recv, room_recv_limited,
     room_send,
 };

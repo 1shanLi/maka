@@ -906,7 +906,6 @@ pub(super) async fn run(
         cursor,
         projects,
         sessions,
-        supports_history_digests: false,
         reconciling: false,
         remote_history_digests: BTreeMap::new(),
         failed_sessions: BTreeMap::new(),
@@ -1181,7 +1180,6 @@ struct Publisher<'a> {
     cursor: Option<Uuid>,
     projects: BTreeMap<String, Option<Arc<MirrorProject>>>,
     sessions: BTreeMap<String, Option<Arc<KnownSession>>>,
-    pub(super) supports_history_digests: bool,
     reconciling: bool,
     remote_history_digests: BTreeMap<String, String>,
     failed_sessions: BTreeMap<String, FailedSession>,
@@ -1197,7 +1195,6 @@ struct Publisher<'a> {
 impl Publisher<'_> {
     async fn reconcile(&mut self) -> Result<bool, HostError> {
         let status = self.client.mirror_sync(self.token, self.cursor).await?;
-        self.supports_history_digests = status.supports_history_digests;
         let next_policy = status.policy.unwrap_or_default();
         if next_policy != self.server_policy {
             self.server_policy = next_policy;
@@ -2427,7 +2424,6 @@ mod tests {
             cursor: None,
             projects: BTreeMap::new(),
             sessions: BTreeMap::new(),
-            supports_history_digests: true,
             reconciling: false,
             remote_history_digests: BTreeMap::new(),
             failed_sessions: BTreeMap::new(),
@@ -2732,7 +2728,6 @@ mod tests {
             cursor: None,
             projects: BTreeMap::new(),
             sessions: BTreeMap::new(),
-            supports_history_digests: true,
             reconciling: false,
             remote_history_digests: BTreeMap::new(),
             failed_sessions: BTreeMap::new(),

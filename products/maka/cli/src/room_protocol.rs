@@ -24,7 +24,7 @@ pub use fanout::{EDGE_ALPNS, EdgeFanoutHub, EdgePublication};
 mod guest;
 mod plugins;
 pub use plugins::{PluginClient, SpacePlugin};
-pub const ROOM_ALPNS: [&[u8]; 3] = [ROOM_ALPN_V3, ROOM_ALPN_V2, ROOM_ALPN];
+pub const ROOM_ALPNS: [&[u8]; 2] = [ROOM_ALPN_V3, ROOM_ALPN_V2];
 pub use guest::GuestRooms;
 use maka_agent_facts::{
     attachment::StorageRef,
@@ -52,7 +52,7 @@ use maka_remote_pairing::{
     validate_pairing_name,
 };
 use maka_remote_transport::{
-    PeerEndpoint, PeerStream, ROOM_ALPN, ROOM_ALPN_V2, ROOM_ALPN_V3, Relay, Result, RoomConnection,
+    PeerEndpoint, PeerStream, ROOM_ALPN_V2, ROOM_ALPN_V3, Relay, Result, RoomConnection,
     host::HostPeerTransport,
     maka_server::{HostRelayGrantRequest, MakaServerClient, ServerPeerId},
     room_link_metrics, room_recv, room_recv_limited, room_send,
@@ -823,7 +823,6 @@ impl RoomHome {
         const MAX_REQUEST_STREAMS: usize = 32;
         const MAX_SUBSCRIPTION_STREAMS: usize = 256;
         let peer = hex::encode(connection.remote_id().as_bytes());
-        let v2 = connection.alpn() == ROOM_ALPN_V2;
         let mut streams = JoinSet::new();
         let request_slots = Arc::new(tokio::sync::Semaphore::new(MAX_REQUEST_STREAMS));
         let subscription_slots = Arc::new(tokio::sync::Semaphore::new(MAX_SUBSCRIPTION_STREAMS));
@@ -854,7 +853,7 @@ impl RoomHome {
                         } else {
                             request_permit
                         };
-                        if let Err(error) = home.dispatch(&peer, v2, request, &mut io).await {
+                        if let Err(error) = home.dispatch(&peer, request, &mut io).await {
                             io.writer_mut().reset(1u32.into())?;
                             return Err(error);
                         }
@@ -880,13 +879,7 @@ impl RoomHome {
         Ok((ticket.invite_id, hash))
     }
 
-    async fn dispatch(
-        &self,
-        peer: &str,
-        v2: bool,
-        request: Stream,
-        io: &mut PeerStream,
-    ) -> Result<()> {
+    async fn dispatch(&self, peer: &str, request: Stream, io: &mut PeerStream) -> Result<()> {
         let rooms = self.rooms();
         match request {
             Stream::Preview { uri } => {
@@ -914,9 +907,6 @@ impl RoomHome {
                     name: validate_pairing_name(&name)?.into(),
                     agent,
                 };
-                if !v2 {
-                    return reply(io, rooms.redeem(id, hash, guest).await).await;
-                }
                 if let Err(error) = rooms
                     .verify_redeemable(id.clone(), hash, peer.to_owned(), guest.join_id.clone())
                     .await
@@ -948,10 +938,6 @@ impl RoomHome {
                 }
             }
             Stream::Routes { membership_id } => {
-                if !v2 {
-                    return room_send(io, &std::result::Result::<RoomRoutes, Denied>::Err(Denied))
-                        .await;
-                }
                 if let Err(error) = rooms.authorize_member(peer, &membership_id).await {
                     return reply::<RoomRoutes>(io, Err(error)).await;
                 }
@@ -1226,7 +1212,7 @@ impl RoomHome {
             }
             Stream::Events { membership_id } => {
                 match rooms.membership(peer, &membership_id).await {
-                    Ok(member) => self.events(peer, v2, &membership_id, member, io).await,
+                    Ok(member) => self.events(peer, &membership_id, member, io).await,
                     Err(error)
                         if matches!(
                             error.underlying(),
@@ -1322,19 +1308,15 @@ impl RoomHome {
     async fn events(
         &self,
         peer: &str,
-        v2: bool,
         membership_id: &str,
         member: Membership,
         io: &mut PeerStream,
     ) -> Result<()> {
         const ROUTES_REFRESH: Duration = Duration::from_secs(6 * 3600);
-        let mut wakes = if v2 {
-            self.space_hub()
-                .map(|hub| hub.subscribe_wakes(membership_id))
-        } else {
-            None
-        };
-        let stream_guard = v2.then(|| self.grants.enter_v2_stream());
+        let mut wakes = self
+            .space_hub()
+            .map(|hub| hub.subscribe_wakes(membership_id));
+        let stream_guard = self.grants.enter_v2_stream();
         let mut changes = self.data.subscribe_session(&member.room)?;
         let mut route_changes = self.grants.subscribe();
         let mut host_relays = self.host.subscribe_room_relays();
@@ -1342,7 +1324,7 @@ impl RoomHome {
         routes_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         routes_tick.tick().await;
         let mut last_routes: Option<RoomRoutes> = None;
-        let mut check_routes = v2;
+        let mut check_routes = true;
         loop {
             let pending = match member.pending(&self.data).await {
                 Ok(pending) => pending,
@@ -1372,14 +1354,14 @@ impl RoomHome {
                 }
                 continue;
             }
-            if v2 && check_routes {
+            if check_routes {
                 check_routes = false;
                 let seen_version = *route_changes.borrow_and_update();
                 let _ = *host_relays.borrow_and_update();
                 if member.is_revoked(&self.data).await? {
                     continue;
                 }
-                let stream_id = stream_guard.as_ref().map(|g| g.stream_id).unwrap_or(0);
+                let stream_id = stream_guard.stream_id;
                 let relays = self.grants.effective_room_relays(&self.host);
                 if !relays.is_empty() {
                     match self
@@ -1435,17 +1417,17 @@ impl RoomHome {
                         return Ok(());
                     }
                 }
-                changed = route_changes.changed(), if v2 => {
+                changed = route_changes.changed() => {
                     if changed.is_ok() {
                         check_routes = true;
                     }
                 }
-                changed = host_relays.changed(), if v2 => {
+                changed = host_relays.changed() => {
                     if changed.is_ok() {
                         check_routes = true;
                     }
                 }
-                _ = routes_tick.tick(), if v2 => {
+                _ = routes_tick.tick() => {
                     check_routes = true;
                 }
             }
@@ -1488,10 +1470,6 @@ impl RoomClient {
     pub async fn preview(&self, uri: &str) -> Result<String> {
         self.call(Stream::Preview { uri: uri.into() }).await
     }
-    pub fn is_v2(&self) -> bool {
-        self.0.alpn() == ROOM_ALPN_V2
-    }
-
     pub async fn redeem(
         &self,
         uri: &str,
@@ -1499,21 +1477,13 @@ impl RoomClient {
         name: &str,
         agent: Option<AgentHint>,
     ) -> Result<JoinResponse> {
-        let request = Stream::Redeem {
+        self.call(Stream::Redeem {
             uri: uri.into(),
             join_id: join_id.into(),
             name: name.into(),
             agent,
-        };
-        if self.is_v2() {
-            self.call(request).await
-        } else {
-            let membership_id: String = self.call(request).await?;
-            Ok(JoinResponse {
-                membership_id,
-                routes: None,
-            })
-        }
+        })
+        .await
     }
 
     pub async fn refresh_routes(&self, id: &str) -> Result<RoomRoutes> {
@@ -1630,10 +1600,7 @@ impl RoomClient {
                 membership_id: id.into(),
             })
             .await?;
-        Ok(Events {
-            io,
-            v2: self.is_v2(),
-        })
+        Ok(Events { io })
     }
 }
 
@@ -1673,22 +1640,15 @@ fn skip_loopback_route_broadcast(
 
 pub struct Events<IO = PeerStream> {
     pub(super) io: IO,
-    v2: bool,
 }
 impl<IO: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin> Events<IO> {
     #[cfg(test)]
-    pub(super) fn from_io(io: IO, v2: bool) -> Self {
-        Self { io, v2 }
+    pub(super) fn from_io(io: IO) -> Self {
+        Self { io }
     }
 
     pub async fn next(&mut self) -> Result<RoomMemberEvent> {
-        if self.v2 {
-            room_recv(&mut self.io).await
-        } else {
-            room_recv::<_, MemberEvent>(&mut self.io)
-                .await
-                .map(RoomMemberEvent::from)
-        }
+        room_recv(&mut self.io).await
     }
     pub async fn ack(&mut self) -> Result<()> {
         room_send(&mut self.io, &()).await

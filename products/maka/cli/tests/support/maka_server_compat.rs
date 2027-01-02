@@ -736,7 +736,6 @@ pub(super) async fn reopen(
             .mirror_sync(membership["hostToken"].as_str().unwrap(), None)
             .await
             .unwrap();
-        assert!(synced.supports_history_digests);
         assert_eq!(
             synced
                 .inventory

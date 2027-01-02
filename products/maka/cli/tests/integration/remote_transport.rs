@@ -438,7 +438,7 @@ async fn saved_remote_transport_applies_live_and_starts_after_restart() {
         assert!(matches!(status.status, ConnectionStatus::Disabled));
         assert!(!status.config.enabled);
 
-        Client::update_remote_access(&socket, epoch, update(true))
+        Client::update_remote_access_with_receipt(&socket, epoch, update(true))
             .await
             .unwrap();
         loop {
@@ -496,7 +496,7 @@ async fn saved_remote_transport_applies_live_and_starts_after_restart() {
         assert_eq!(peers[0].label, "Phone");
         assert!(peers[0].last_active_at.is_some());
 
-        Client::update_remote_access(&socket, epoch, update(false))
+        Client::update_remote_access_with_receipt(&socket, epoch, update(false))
             .await
             .unwrap();
         let status = Client::remote_access_status(&socket, epoch, None)
@@ -506,7 +506,7 @@ async fn saved_remote_transport_applies_live_and_starts_after_restart() {
         assert!(status.connected_relays.is_empty() && status.sas.is_none());
         connected.closed().await;
         endpoint.close().await;
-        Client::update_remote_access(&socket, epoch, update(true))
+        Client::update_remote_access_with_receipt(&socket, epoch, update(true))
             .await
             .unwrap();
         stop(server).await;
@@ -615,7 +615,7 @@ async fn saved_remote_transport_does_not_expose_upstream_header_text() {
         };
         let socket = Path::new(ready["socketPath"].as_str().unwrap());
         let epoch = ready["hostEpoch"].as_str().unwrap().parse().unwrap();
-        Client::update_remote_access(
+        Client::update_remote_access_with_receipt(
             socket,
             epoch,
             RemoteAccessUpdate {

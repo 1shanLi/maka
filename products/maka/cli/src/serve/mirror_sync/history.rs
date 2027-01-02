@@ -165,12 +165,7 @@ impl<'a, 'b> HistoryBatcher<'a, 'b> {
         count: u64,
         source_digest: Option<String>,
     ) -> Result<bool, SyncStepError> {
-        let digest = self
-            .publisher
-            .supports_history_digests
-            .then_some(source_digest)
-            .flatten();
-        self.flush(Some(count), digest).await
+        self.flush(Some(count), source_digest).await
     }
 
     async fn flush(
