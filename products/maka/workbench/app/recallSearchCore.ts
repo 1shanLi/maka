@@ -132,21 +132,32 @@ export function mergeMatches(
   recent: boolean,
 ): readonly SearchResult[] {
   if (!recent && tasks.length === 0) return results;
-  const taskTitles = new Map(
-    tasks
-      .filter((task) => task.ref.rootId === rootId)
-      .map(({ ref, item }) => [ref.sessionId, item.title]),
-  );
-  const merged: SearchResult[] = [
-    ...tasks,
-    ...results.filter(
-      (row) => row.kind !== 'title' || taskTitles.get(row.session.id) !== row.session.title,
-    ),
-  ];
-  if (!recent) return merged;
-  return merged
-    .sort((a, b) => searchSubject(b).updatedAt - searchSubject(a).updatedAt)
-    .slice(0, RECENT_LIMIT);
+  const candidates: SearchResult[] = [...tasks, ...results];
+  if (recent) candidates.sort((a, b) => searchSubject(b).updatedAt - searchSubject(a).updatedAt);
+
+  const merged: SearchResult[] = [];
+  const taskTitles = new Map<string, Set<string>>();
+  for (const row of candidates) {
+    if (row.kind === 'task' && row.ref.rootId === rootId) {
+      const { sessionId } = row.ref;
+      const { title } = row.item;
+      if (recent) {
+        const owner = merged.findIndex(
+          (hit) =>
+            hit.kind === 'title' && hit.session.id === sessionId && hit.session.title === title,
+        );
+        if (owner !== -1) merged.splice(owner, 1);
+      }
+      const titles = taskTitles.get(sessionId);
+      if (titles) titles.add(title);
+      else taskTitles.set(sessionId, new Set([title]));
+    } else if (row.kind === 'title' && taskTitles.get(row.session.id)?.has(row.session.title)) {
+      continue;
+    }
+    merged.push(row);
+    if (recent && merged.length === RECENT_LIMIT) break;
+  }
+  return merged;
 }
 
 export function searchDestination(

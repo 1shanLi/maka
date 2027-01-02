@@ -24,6 +24,7 @@ import {
   mergeMatches,
   recallMatches,
   searchDestination,
+  searchSubject,
   taskMatches,
 } from '../app/recallSearchCore.ts';
 
@@ -231,4 +232,59 @@ test('recent search ranks navigable tasks by update time before limiting board r
     taskMatches(snapshot, ['build'], false, () => true).map((hit) => hit.item),
     tasks,
   );
+});
+
+test('all suppresses an owner title matching any standalone task regardless of board order', () => {
+  const build = { title: 'Build', members: [], updatedAt: 14 };
+  const docs = { title: 'Build docs', members: [], updatedAt: 13 };
+  const titles = recallMatches({ titles: [conversation], passages: [] }, 'all');
+  for (const items of [
+    [build, docs],
+    [docs, build],
+  ]) {
+    for (const recent of [true, false]) {
+      const tasks = taskMatches(
+        { rootId: 'desk', sessionId: conversation.id, items },
+        recent ? null : ['build'],
+        recent,
+        () => true,
+      );
+      assert.deepEqual(
+        mergeMatches('desk', tasks, titles, recent).map(searchSubject),
+        recent ? [build, docs] : items,
+      );
+    }
+  }
+});
+
+test('an older task outside the recent window cannot hide the newest owner', () => {
+  const owner = { ...conversation, updatedAt: 100 };
+  const others = Array.from({ length: 12 }, (_, i) => ({
+    ...conversation,
+    id: 'other-' + i,
+    updatedAt: 99 - i,
+  }));
+  const build = { title: owner.title, members: [], updatedAt: 2 };
+  const docs = { title: 'Build docs', members: [], updatedAt: 1 };
+  for (const items of [
+    [build, docs],
+    [docs, build],
+  ]) {
+    const tasks = taskMatches(
+      { rootId: 'desk', sessionId: owner.id, items },
+      null,
+      true,
+      () => true,
+    );
+    const recent = (count) => {
+      const titles = recallMatches(
+        { titles: [owner, ...others.slice(0, count)], passages: [] },
+        'all',
+      );
+      return mergeMatches('desk', tasks, titles, true).map(searchSubject);
+    };
+    assert.deepEqual(recent(12), [owner, ...others.slice(0, 11)]);
+    assert.deepEqual(recent(11), [owner, ...others.slice(0, 11)]);
+    assert.deepEqual(recent(10), [...others.slice(0, 10), build, docs]);
+  }
 });
