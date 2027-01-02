@@ -4641,11 +4641,20 @@ export function RoomTimeline(props: {
                       else if (pendingScrollId) scrollToMessage(pendingScrollId);
                       tryPlace();
                     }}
-                    onContentSizeChange={() => {
+                    onContentSizeChange={({ size }) => {
                       if (!untracked(props.visible)) return;
                       if (pendingRestore) tryApplyRestore();
                       else if (pendingScrollId) scrollToMessage(pendingScrollId);
                       else if (holdTail()) tryPlace();
+                      if (
+                        pendingRestore === null &&
+                        !positionUnsettled() &&
+                        after() === null &&
+                        viewportHeight > 0 &&
+                        size.height <= viewportHeight + ROOM_AT_END_THRESHOLD
+                      ) {
+                        atEnd.set(true);
+                      }
                     }}
                     onScrollDragStart={() => {
                       cancelRoomRestore();

@@ -2619,7 +2619,26 @@ export function ChatScreen(
     }
   });
 
-  const visibleRows = signal<readonly { key: string; index: number }[]>([]);
+  const reportedVisible = signal<{
+    readonly items: readonly { key: string; index: number }[];
+    readonly count: number;
+  } | null>(null);
+  // NSH <List> deduplicates onViewableItemsChange by numeric (first, last) range,
+  // so same-length in-place replacements must re-project keys from transcript().
+  const visibleRows = computed<readonly { key: string; index: number }[]>(() => {
+    const report = reportedVisible();
+    if (!report || report.items.length === 0) return [];
+    const rows = transcript();
+    if (rows.length !== report.count) return report.items;
+    const first = Math.max(0, report.items[0]!.index);
+    const last = Math.min(report.items.at(-1)!.index, rows.length - 1);
+    const current: { key: string; index: number }[] = [];
+    for (let index = first; index <= last; index += 1) {
+      const row = rows[index];
+      if (row) current.push({ key: row.key, index });
+    }
+    return current;
+  });
   const visibleRowKeys = computed(() => new Set(visibleRows().map(({ key }) => key)));
   const visibleRange = (): readonly [number, number] | undefined => {
     const rows = visibleRows();
@@ -5890,7 +5909,12 @@ export function ChatScreen(
           viewabilityConfig={{
             viewportInset: strokeInsets(),
           }}
-          onViewableItemsChange={({ viewableItems }) => visibleRows.set(viewableItems)}
+          onViewableItemsChange={({ viewableItems }) =>
+            reportedVisible.set({
+              items: viewableItems,
+              count: untracked(transcript).length,
+            })
+          }
           onLayout={({ bounds }) => {
             stroke?.layout();
             readingWidth.set(bounds.size.width - left() - right());

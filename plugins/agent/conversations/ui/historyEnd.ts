@@ -66,6 +66,31 @@ export function createHistoryPagingJump() {
   };
 }
 
+export type ReportedViewableRange = {
+  readonly first: number;
+  readonly last: number;
+  readonly count: number;
+  readonly keys: readonly string[];
+};
+
+// NSH <List> deduplicates onViewableItemsChange by numeric (first, last) range,
+// so same-length in-place replacements must re-project keys from the live source.
+export function resolveVisibleKeys(
+  report: ReportedViewableRange | null,
+  source: { readonly length: number; at(index: number): string | undefined },
+): ReadonlySet<string> {
+  if (!report || report.keys.length === 0) return new Set();
+  if (source.length !== report.count) return new Set(report.keys);
+  const keys = new Set<string>();
+  const start = Math.max(0, report.first);
+  const end = Math.min(report.last, source.length - 1);
+  for (let index = start; index <= end; index += 1) {
+    const key = source.at(index);
+    if (key !== undefined) keys.add(key);
+  }
+  return keys;
+}
+
 export function createHistoryEnd({
   signal,
   untracked,
@@ -75,20 +100,23 @@ export function createHistoryEnd({
   const historyBelow = signal(false);
   const historyZone = signal(historyEndZone(0));
   let historyContentHeight: number | null = null;
+  let lastMeasuredDistance: number | null = null;
 
   const measureEnd = (contentHeight: number, viewportHeight: number) => {
     historyEnd.maxOffset = Math.max(0, contentHeight - viewportHeight);
-    return historyEnd.maxOffset - historyEnd.offset;
+    lastMeasuredDistance = historyEnd.maxOffset - historyEnd.offset;
+    return lastMeasuredDistance;
   };
 
   // Layout can reach the end without a scroll. Streaming growth arrives before
   // the native follow scroll, so only a scroll may show the indicators.
-  const settleHistoryEnd = () => {
-    if (!untracked(readingSizeMeasured) || historyContentHeight === null) return;
+  const settleHistoryEnd = (): number | null => {
+    if (!untracked(readingSizeMeasured) || historyContentHeight === null) return null;
     const distance = measureEnd(historyContentHeight, untracked(readingSize).height);
     if (distance <= historyEndTolerance) historyBelow.set(false);
     const zone = historyEndZone(distance);
     if (zone === 'near' || untracked(historyZone) === 'showLatest') historyZone.set(zone);
+    return distance;
   };
 
   const historyEnd = {
@@ -105,16 +133,21 @@ export function createHistoryEnd({
     },
     offset: 0,
     maxOffset: 0,
-    onLayout(size: Size) {
-      if (untracked(readingSizeMeasured) && untracked(readingSize).width !== size.width)
+    measuredDistance(): number | null {
+      return lastMeasuredDistance;
+    },
+    onLayout(size: Size): number | null {
+      if (untracked(readingSizeMeasured) && untracked(readingSize).width !== size.width) {
         historyContentHeight = null;
+        lastMeasuredDistance = null;
+      }
       readingSize.set(size);
       readingSizeMeasured.set(true);
-      settleHistoryEnd();
+      return settleHistoryEnd();
     },
-    onContentSizeChange(height: number) {
+    onContentSizeChange(height: number): number | null {
       historyContentHeight = height;
-      settleHistoryEnd();
+      return settleHistoryEnd();
     },
     onScroll(event: ScrollEvent) {
       historyEnd.offset = event.offset.y;

@@ -57,6 +57,8 @@ import {
   createHistoryPagingJump,
   historyEndTolerance,
   historyScrollMovement,
+  resolveVisibleKeys,
+  type ReportedViewableRange,
 } from './historyEnd';
 import { createHistoryPrefetch, HISTORY_LOOKAHEAD_VIEWPORTS } from './historyPrefetch';
 import { quietWaits, retrying, waitActivity } from './runWaits';
@@ -649,6 +651,7 @@ type HistoryWindow = Pick<ConversationHistoryPage, 'before' | 'after'> & {
   through: number;
   identity: object;
   view: HistoryListView;
+  preview?: boolean;
 };
 type HistoryListView = 'chat' | 'conversation';
 
@@ -1027,7 +1030,7 @@ export function Conversation(props: ConversationProps) {
   const showHistoryLoading = delayed(() => !ready() && transcriptStatus().kind !== 'failed');
   const historyWindow = signal<HistoryWindow | null>(null);
   const atHistoryTail = () => historyWindow()?.after === null;
-  const visibleRows = signal<ReadonlySet<string>>(new Set());
+  const reportedVisible = signal<ReportedViewableRange | null>(null);
   const readState = signal<{
     revision: number;
     through: number;
@@ -2964,6 +2967,9 @@ export function Conversation(props: ConversationProps) {
       },
     };
   });
+  const visibleRows = computed<ReadonlySet<string>>(() =>
+    resolveVisibleKeys(reportedVisible(), historyList()),
+  );
   const lastDisplayKey = () => {
     const list = historyList();
     return list.length ? list.at(list.length - 1) : undefined;
@@ -3839,7 +3845,7 @@ export function Conversation(props: ConversationProps) {
         inset: ANCHOR_INSET,
         tolerance: historyFollowThreshold,
         padding: historyPadding,
-        endTolerance: historyEndTolerance,
+        endTolerance: historyFollowThreshold,
       });
       if (step.kind === 'done') {
         resumeFollowing = step.resumeFollowing;
@@ -3860,7 +3866,12 @@ export function Conversation(props: ConversationProps) {
       if (!alive || chatVisit() !== visit) return;
     }
     if (resumeFollowing) resumeHistoryFollowing();
-    if (chatVisit() === visit) chatVisit.set({ phase: 'reading', boundary: visit.boundary });
+    if (chatVisit() === visit) {
+      chatVisit.set({ phase: 'reading', boundary: visit.boundary });
+      if (!resumeFollowing && historyLayoutMeasured) {
+        reconcilePausedAtEnd(historyEnd.maxOffset - historyEnd.offset, historyFollowThreshold);
+      }
+    }
   };
   // Once history and, in Baka Chat, the unread replies are on screen, open at the New line when it
   // sits above what the list shows at its end. A saved reading position wins.
@@ -3944,18 +3955,66 @@ export function Conversation(props: ConversationProps) {
     if (innerReader() !== null) followLatestActivity();
     resumeHistoryFollowing();
   };
+  let previewSettledAtEnd = false;
+  const reconcilePausedAtEnd = (distance: number | null, threshold = historyEndTolerance) => {
+    if (
+      distance === null ||
+      distance > threshold ||
+      !props.visible() ||
+      !historyFollowPaused() ||
+      innerReader() !== null ||
+      !atHistoryTail() ||
+      pendingRestore !== null ||
+      navigation() !== null ||
+      opened.size > 0 ||
+      chatVisit().phase === 'placing' ||
+      (reading() === 'trajectory' && trajectoryResolvedRange() !== null)
+    )
+      return;
+    if (!hasAuthoritativeHistoryWindow()) {
+      if (historyWindow()?.preview && historyDirection === null) previewSettledAtEnd = true;
+      return;
+    }
+    if (hasPendingTailUpdates()) return;
+    previewSettledAtEnd = false;
+    pausedAtUnread = false;
+    if (!props.compact) clearSessionReadingPosition(sessionId);
+    historyFollowPaused.set(false);
+    changedReadExposure();
+  };
   let alive = true;
   let subscription: Subscription | null = null;
   let readFailure: { stream: Subscription; reason: unknown } | null = null;
   let refreshFrom: { position: HistoryRowAddress; order: HistoryOrder; field: string } | null =
     null;
   let latestKnown = 0;
+  let observedThrough: number | null = null;
   let watchLast = 0;
   let runThrough = 0;
   let predictionTriggerTurn: string | null = null;
   let followTask: Promise<void> | null = null;
   let followAgain = false;
+  let followForced = false;
+  let followTargetThrough: number | null = null;
   let historyIdentity: object = {};
+  const hasAuthoritativeHistoryWindow = () => {
+    const currentWindow = historyWindow();
+    return (
+      currentWindow !== null && !currentWindow.preview && currentWindow.identity === historyIdentity
+    );
+  };
+  const hasPendingTailUpdates = () =>
+    atHistoryTail() && latestKnown > (historyWindow()?.through ?? -1);
+  const followCoveredThrough = () =>
+    Math.max(
+      historyWindow()?.through ?? -1,
+      followTask !== null ? (followTargetThrough ?? -1) : -1,
+    );
+  const hasPendingFollowWork = () =>
+    (atHistoryTail() && latestKnown > followCoveredThrough()) ||
+    refreshFrom !== null ||
+    executorTextChanges.size > 0 ||
+    reconcilePendingOnTail;
   let historyDirection: 'before' | 'after' | null = null;
   const pendingJump = createHistoryPagingJump();
   let pendingJumpToken = 0;
@@ -4169,6 +4228,7 @@ export function Conversation(props: ConversationProps) {
     verify?: (page: ConversationHistoryPage) => void,
     current: () => boolean = () => true,
     view: HistoryListView = chatHistoryView(),
+    preservePause = false,
   ): Promise<boolean> => {
     if (!current()) return Promise.resolve(false);
     const identity = {};
@@ -4197,6 +4257,8 @@ export function Conversation(props: ConversationProps) {
     newerTask = null;
     followTask = null;
     followAgain = false;
+    followForced = false;
+    followTargetThrough = null;
     refreshFrom = null;
     const cacheGeneration = props.historyCache?.generation(sessionId);
     const task = (async () => {
@@ -4251,7 +4313,9 @@ export function Conversation(props: ConversationProps) {
         }
         ready.set(true);
         historyFollowPaused.set(
-          position.kind !== 'tail' || (pendingRestore !== null && !jumpToTail),
+          position.kind !== 'tail' ||
+            (pendingRestore !== null && !jumpToTail) ||
+            (preservePause && untracked(historyFollowPaused)),
         );
         innerReader.set(null);
       });
@@ -4489,7 +4553,7 @@ export function Conversation(props: ConversationProps) {
           tailFollowing,
         );
         toolSettlements.endRead(read, currentWindow?.through, tailFollowing);
-        if (staleSettled) void follow().catch(report);
+        if (staleSettled) void follow(true).catch(report);
         window.reading = false;
         const pending = window.pending;
         window.pending = undefined;
@@ -4628,7 +4692,19 @@ export function Conversation(props: ConversationProps) {
       if (observed.session.id !== sessionId)
         throw new UiError('Host observed a different session.');
       acceptReadState(observed.session, observed.through);
+      observedThrough = observed.through;
       latestKnown = Math.max(latestKnown, observed.through);
+      if (historyWindow()?.preview) {
+        if (observed.through >= historyWindow()!.through) {
+          void reconcilePreviewWindow(observed.through).catch(report);
+        } else {
+          props.historyCache?.invalidate(sessionId);
+          if (subscription !== null) void reconcilePreviewWindow(observed.through).catch(report);
+        }
+      }
+      if (subscription !== null && ready() && atHistoryTail() && !historyWindow()?.preview) {
+        void follow().catch(report);
+      }
       if (observed.session.revision >= sessionRevision()) {
         const nextBackend = observed.session.backend ?? observed.rememberedBackend ?? null;
         batch(() => {
@@ -4692,11 +4768,13 @@ export function Conversation(props: ConversationProps) {
 
   // Only a window already at its fence's tail follows newly appended text.
   // A recall window retains its native forward cursor instead of reading the gap.
-  const follow = (): Promise<void> => {
-    followAgain = true;
-    if (followTask) return followTask;
+  const follow = (force = false): Promise<void> => {
     const owner = historyWindow();
-    if (!owner || !ownsWindow(owner.identity)) return Promise.resolve();
+    if (!owner || owner.preview || !ownsWindow(owner.identity)) return Promise.resolve();
+    if (!force && !hasPendingFollowWork()) return followTask ?? Promise.resolve();
+    followAgain = true;
+    if (force) followForced = true;
+    if (followTask) return followTask;
     const stream = subscription;
     const task = (async () => {
       let previousThrough: number | null = null;
@@ -4704,10 +4782,12 @@ export function Conversation(props: ConversationProps) {
       let metadataChanged = false;
       do {
         followAgain = false;
+        followForced = false;
         const fence = latestKnown;
         const refresh = refreshFrom;
         refreshFrom = null;
         const currentWindow = historyWindow();
+        followTargetThrough = currentWindow?.after === null ? fence : null;
         if (currentWindow?.after === null) {
           if (previousThrough === null) previousThrough = currentWindow.through;
           const tail = historyFollowTail(rows(), owner.view, bakaView() !== 'ordinary');
@@ -4788,6 +4868,9 @@ export function Conversation(props: ConversationProps) {
               }
             }
           });
+          if (chunks.length === 0 && !hasPendingTailUpdates()) {
+            reconcilePausedAtEnd(historyEnd.measuredDistance());
+          }
           nextThrough = fence;
           toolSettlements.prune(fence, true);
           if (reconcilePendingOnTail) {
@@ -4859,6 +4942,7 @@ export function Conversation(props: ConversationProps) {
       .catch((reason) => {
         if (!ownsWindow(owner.identity)) return;
         followAgain = false;
+        followForced = false;
         if (stream !== null && subscription === stream) {
           readFailure = { stream, reason };
           transcriptStatus.set({ kind: 'closing' });
@@ -4869,7 +4953,12 @@ export function Conversation(props: ConversationProps) {
       .finally(() => {
         if (followTask !== task) return;
         followTask = null;
-        if (alive && followAgain) void follow().catch(report);
+        followTargetThrough = null;
+        if (alive && followAgain) {
+          const rerunForced = followForced;
+          followForced = false;
+          void follow(rerunForced).catch(report);
+        }
       });
     followTask = task;
     return task;
@@ -4878,6 +4967,7 @@ export function Conversation(props: ConversationProps) {
   const deliver = (
     page: any,
     streamProgress: WatchStreamProgressTracker,
+    replayCeiling: number,
   ): { advanced: boolean; changed: boolean } => {
     if (page.kind === 'queue') {
       if (page.queue.revision >= (queued()?.revision ?? -1)) queued.set(page.queue);
@@ -4900,10 +4990,11 @@ export function Conversation(props: ConversationProps) {
     if (page.kind !== 'events') return { advanced: false, changed: false };
     latestKnown = Math.max(latestKnown, page.through);
     let changed = false;
+    let forceFollow = false;
     let advanced = false;
     for (const event of page.events) {
       if (event.sequence <= watchLast) continue;
-      advanced = true;
+      if (event.sequence > replayCeiling) advanced = true;
       const fact = event.fact;
       overlay.event(event);
       switch (fact.kind) {
@@ -4980,6 +5071,7 @@ export function Conversation(props: ConversationProps) {
             currentWindow?.through,
             currentWindow?.after === null,
           );
+          forceFollow = true;
           changed = true;
           break;
         }
@@ -4997,7 +5089,8 @@ export function Conversation(props: ConversationProps) {
     }
     publishOverlay();
     watchLast = Math.max(watchLast, page.nextAfter);
-    if (changed) void follow().catch(report);
+    const needsFollow = changed && (forceFollow || hasPendingFollowWork());
+    if (needsFollow) void follow(forceFollow).catch(report);
     return { advanced, changed };
   };
 
@@ -5116,19 +5209,34 @@ export function Conversation(props: ConversationProps) {
     !atHistoryTail() ||
     (historyFollowPaused() && historyEnd.maxOffset - historyEnd.offset > historyEndTolerance);
   const captureScrollPosition = async (): Promise<void> => {
-    if (props.compact || !alive || !ready() || !initialScrollDone || pendingRestore !== null)
+    if (
+      props.compact ||
+      !alive ||
+      !ready() ||
+      !initialScrollDone ||
+      pendingRestore !== null ||
+      !hasAuthoritativeHistoryWindow()
+    )
       return;
     cancelScrollSave();
     if (!historyLayoutMeasured && historyFollowPaused()) return;
     if (!awayFromHistoryEnd()) {
-      clearSessionReadingPosition(sessionId);
+      if (!hasPendingTailUpdates()) clearSessionReadingPosition(sessionId);
       return;
     }
     if (!list) return;
     const measured = await list.measureScrollPosition().catch(() => null);
-    if (!alive || !measured || !ready() || !initialScrollDone || pendingRestore !== null) return;
+    if (
+      !alive ||
+      !measured ||
+      !ready() ||
+      !initialScrollDone ||
+      pendingRestore !== null ||
+      !hasAuthoritativeHistoryWindow()
+    )
+      return;
     if (!awayFromHistoryEnd()) {
-      clearSessionReadingPosition(sessionId);
+      if (!hasPendingTailUpdates()) clearSessionReadingPosition(sessionId);
       return;
     }
     const keys = displayKeys();
@@ -5172,12 +5280,13 @@ export function Conversation(props: ConversationProps) {
       !props.visible() ||
       !ready() ||
       !initialScrollDone ||
-      pendingRestore !== null
+      pendingRestore !== null ||
+      !hasAuthoritativeHistoryWindow()
     )
       return;
     if (!awayFromHistoryEnd()) {
       cancelScrollSave();
-      clearSessionReadingPosition(sessionId);
+      if (!hasPendingTailUpdates()) clearSessionReadingPosition(sessionId);
       return;
     }
     clearTimeout(scrollSaveTimer);
@@ -5328,6 +5437,67 @@ export function Conversation(props: ConversationProps) {
     resumeHistoryFollowing(false);
   };
 
+  const settlePreviewEnd = () => {
+    const wasSettledAtEnd = previewSettledAtEnd;
+    previewSettledAtEnd = false;
+    if (!historyFollowPaused()) {
+      if (!props.compact && props.visible() && !awayFromHistoryEnd())
+        clearSessionReadingPosition(sessionId);
+      list?.scrollToEnd({ animated: false });
+      return;
+    }
+    if (
+      wasSettledAtEnd &&
+      props.visible() &&
+      hasAuthoritativeHistoryWindow() &&
+      !hasPendingTailUpdates() &&
+      pendingRestore === null &&
+      navigation() === null &&
+      innerReader() === null &&
+      opened.size === 0 &&
+      chatVisit().phase !== 'placing'
+    ) {
+      pausedAtUnread = false;
+      if (!props.compact) clearSessionReadingPosition(sessionId);
+      historyFollowPaused.set(false);
+      list?.scrollToEnd({ animated: false });
+      changedReadExposure();
+      return;
+    }
+    reconcilePausedAtEnd(
+      historyEnd.measuredDistance(),
+      historyDirection === null ? historyFollowThreshold : historyEndTolerance,
+    );
+  };
+
+  const reconcilePreviewWindow = async (authoritativeThrough: number): Promise<void> => {
+    const current = historyWindow();
+    if (!alive || !current?.preview) return;
+    if (authoritativeThrough >= current.through) {
+      historyWindow.set({ ...current, preview: false });
+      if (hasAuthoritativeHistoryWindow()) {
+        if (historyFollowPaused()) settlePreviewEnd();
+        changedReadExposure();
+      }
+      return;
+    }
+    props.historyCache?.invalidate(sessionId);
+    if (navigation() !== null || windowTask !== null) return;
+    historyDestination = { position: { kind: 'tail' }, explicit: false, failed: false };
+    const reset = await resetHistory(
+      { kind: 'tail' },
+      authoritativeThrough,
+      undefined,
+      () => true,
+      chatHistoryView(),
+      true,
+    );
+    if (reset && alive) {
+      if (pendingRestore !== null) await finishInitialScroll(true, authoritativeThrough);
+      else settlePreviewEnd();
+    }
+  };
+
   const openTranscript = async (recoveryRun: TranscriptRecoveryRun) => {
     if (followTask) await followTask.catch(() => {});
     if (!alive) return;
@@ -5338,15 +5508,12 @@ export function Conversation(props: ConversationProps) {
       requestMetadata(
         rows().find((row) => row.position?.kind === 'live' && row.turnId === previousTurn),
       );
-    const hydrateTailFromCache = (
-      view: HistoryListView,
-      finalizeTailScroll: boolean,
-    ): number | null => {
+    const hydrateTailFromCache = (view: HistoryListView, finalizeTailScroll: boolean): boolean => {
       const cachedTail = props.historyCache?.get(sessionId, view) ?? null;
-      if (cachedTail === null) return null;
+      if (cachedTail === null) return false;
       const identity = {};
       historyIdentity = identity;
-      latestKnown = Math.max(latestKnown, cachedTail.through);
+      previewSettledAtEnd = false;
       batch(() => {
         deferOlderUntilScroll = false;
         historyRows.set(new HistoryRows());
@@ -5360,6 +5527,7 @@ export function Conversation(props: ConversationProps) {
           through: cachedTail.through,
           before: cachedTail.before,
           after: cachedTail.after,
+          preview: true,
         });
         publishHistory(
           cachedTail.chunks,
@@ -5382,9 +5550,8 @@ export function Conversation(props: ConversationProps) {
       if (cachedTail.before !== null && hasMissingAssistantPrefix()) {
         fillMissingAssistantPrefixes();
       }
-      return cachedTail.through;
+      return true;
     };
-    let swrThrough: number | null = null;
     let opening: Promise<void> | undefined;
     if (
       !ready() &&
@@ -5393,7 +5560,7 @@ export function Conversation(props: ConversationProps) {
       readingPositionKnown &&
       peekedRestore === null
     ) {
-      swrThrough = hydrateTailFromCache(chatHistoryView(), true);
+      hydrateTailFromCache(chatHistoryView(), true);
     }
     if (!ready() && !historyDestination.explicit && windowTask === null) {
       if (!props.compact && !initialScrollDone && pendingRestore === null) {
@@ -5432,8 +5599,7 @@ export function Conversation(props: ConversationProps) {
         historyDestination.position.kind === 'tail'
       ) {
         const hasPendingRestore = pendingRestore !== null;
-        swrThrough = hydrateTailFromCache(chatHistoryView(), !hasPendingRestore);
-        if (swrThrough !== null) {
+        if (hydrateTailFromCache(chatHistoryView(), !hasPendingRestore)) {
           if (hasPendingRestore) {
             opening = finishInitialScroll(true);
           } else {
@@ -5449,20 +5615,10 @@ export function Conversation(props: ConversationProps) {
     }
     const [observed] = await Promise.all([observe(), opening]);
     if (!alive) return;
-    if (
-      swrThrough !== null &&
-      observed.through < swrThrough &&
-      !historyDestination.explicit &&
-      navigation() === null
-    ) {
-      props.historyCache?.invalidate(sessionId);
-      const reset = await resetHistory({ kind: 'tail' }, observed.through);
-      if (reset && alive) {
-        if (pendingRestore !== null) await finishInitialScroll(true, observed.through);
-        else list?.scrollToEnd({ animated: false });
-      }
-    }
-    const tailThrough = atHistoryTail() ? historyWindow()?.through : undefined;
+    await reconcilePreviewWindow(observed.through);
+    if (!alive) return;
+    const tailThrough =
+      atHistoryTail() && !historyWindow()?.preview ? historyWindow()?.through : undefined;
     const after = replayStartCursor(
       Math.min(tailThrough ?? observed.through, observed.through),
       observed.parts,
@@ -5480,12 +5636,18 @@ export function Conversation(props: ConversationProps) {
       // Recall may have opened its exact window before initial history arrived.
       while (windowTask !== null) await windowTask.catch(() => {});
       if (!alive) return;
+      await reconcilePreviewWindow(observed.through);
+      if (!alive) return;
       const preserveNavigationError = historyDestination.failed && pendingRestore === null;
       if (ready()) {
         if (pendingRestore !== null && !historyDestination.explicit && navigation() === null) {
           await finishInitialScroll(true, observed.through);
         }
-        if (alive && (latestKnown > (historyWindow()?.through ?? -1) || refreshFrom !== null))
+        if (
+          alive &&
+          !historyWindow()?.preview &&
+          (latestKnown > (historyWindow()?.through ?? -1) || refreshFrom !== null)
+        )
           await follow();
       } else {
         if (historyDestination.failed) {
@@ -5539,7 +5701,7 @@ export function Conversation(props: ConversationProps) {
             : new UiError('Live updates ended.');
         let outcome = { advanced: false, changed: false };
         batch(() => {
-          outcome = deliver(page, streamProgress);
+          outcome = deliver(page, streamProgress, observed.through);
         });
         recoveryRun.noteWatchPage(page.kind, outcome.advanced, outcome.changed);
       }
@@ -5725,8 +5887,10 @@ export function Conversation(props: ConversationProps) {
     clearTimeout(bakaReplyRefineTimer);
     bakaReplyJumpSeq += 1;
     cancelAssetJump();
+    const cancellingPreviewReplacement =
+      historyWindow()?.preview === true && navigation() === null && !historyDestination.explicit;
     navigation.set(null);
-    if (windowTask !== null && historyWindow() !== null) {
+    if (windowTask !== null && historyWindow() !== null && !cancellingPreviewReplacement) {
       // A user scroll/focus change also revokes a pending replacement page.
       // Preserve the displayed window, never revive its earlier requests.
       historyIdentity = {};
@@ -5738,6 +5902,11 @@ export function Conversation(props: ConversationProps) {
       newerTask = null;
       followTask = null;
       followAgain = false;
+      followForced = false;
+      followTargetThrough = null;
+      if (current?.preview && observedThrough !== null) {
+        void reconcilePreviewWindow(observedThrough).catch(report);
+      }
     }
   };
   const navigateStart = async () => {
@@ -11110,6 +11279,7 @@ export function Conversation(props: ConversationProps) {
       if (
         !reload &&
         atHistoryTail() &&
+        !historyWindow()?.preview &&
         navigation() === null &&
         historyWindow()?.view === chatHistoryView()
       ) {
@@ -11176,6 +11346,7 @@ export function Conversation(props: ConversationProps) {
   const readTarget = () => {
     const observed = readState();
     const exposure = readExposure();
+    const currentWindow = historyWindow();
     if (
       !alive ||
       !props.visible() ||
@@ -11187,7 +11358,10 @@ export function Conversation(props: ConversationProps) {
       navigation() !== null ||
       runId() !== null ||
       observed.through < runThrough ||
-      (historyWindow()?.through ?? -1) < observed.through ||
+      currentWindow === null ||
+      currentWindow.preview ||
+      currentWindow.identity !== historyIdentity ||
+      currentWindow.through < observed.through ||
       observed.tailMessageId === null
     )
       return null;
@@ -11292,7 +11466,14 @@ export function Conversation(props: ConversationProps) {
     const viewing = props.visible() && props.foreground();
     if (viewing !== wasViewing) {
       wasViewing = viewing;
-      untracked(() => (viewing ? void beginReadVisit() : endReadVisit()));
+      untracked(() => {
+        if (viewing) {
+          reconcilePausedAtEnd(historyEnd.measuredDistance());
+          void beginReadVisit();
+        } else {
+          endReadVisit();
+        }
+      });
     }
     if (!viewing) {
       attemptedRead = null;
@@ -13104,12 +13285,27 @@ export function Conversation(props: ConversationProps) {
                 )
                   historyFollowPaused.set(true);
               } else if (scrolled && movement > 0) resumeHistoryAtEnd(historyEnd.offset);
+              else
+                reconcilePausedAtEnd(
+                  historyEnd.maxOffset - historyEnd.offset,
+                  scrolled ? historyEndTolerance : historyFollowThreshold,
+                );
               if (scrolled && movement !== 0) placingInterrupted = false;
               selectionScrollTick.set(selectionScrollTick() + 1);
               changedReadExposure();
             }}
             onViewableItemsChange={(event) => {
-              visibleRows.set(new Set(event.viewableItems.map((item) => item.item)));
+              const items = event.viewableItems;
+              reportedVisible.set(
+                items.length > 0
+                  ? {
+                      first: items[0]!.index,
+                      last: items.at(-1)!.index,
+                      count: untracked(historyList).length,
+                      keys: items.map((item) => item.item),
+                    }
+                  : null,
+              );
               changedReadExposure();
             }}
           >
@@ -13582,7 +13778,8 @@ export function Conversation(props: ConversationProps) {
               <List
                 ref={list}
                 onLayout={({ bounds: frame }) => {
-                  historyEnd.onLayout(frame.size);
+                  const distance = historyEnd.onLayout(frame.size);
+                  reconcilePausedAtEnd(distance);
                   fillReadingViewport();
                   if (pendingTrajectoryAnchor !== null && reading() === 'trajectory') {
                     const index = displayKeys().indexOf(pendingTrajectoryAnchor);
@@ -13595,7 +13792,8 @@ export function Conversation(props: ConversationProps) {
                   turnToc.onViewportChange();
                 }}
                 onContentSizeChange={({ size }) => {
-                  historyEnd.onContentSizeChange(size.height);
+                  const distance = historyEnd.onContentSizeChange(size.height);
+                  reconcilePausedAtEnd(distance);
                   fillReadingViewport();
                 }}
                 each={historyList()}
@@ -13603,6 +13801,7 @@ export function Conversation(props: ConversationProps) {
                 loadMoreAtStartThreshold={HISTORY_LOOKAHEAD_VIEWPORTS}
                 onLoadMoreAtStart={prefetchOlder}
                 onScrollDragStart={() => {
+                  previewSettledAtEnd = false;
                   cancelPendingChoiceJump();
                   cancelPendingRestore();
                   stopPlacing();
@@ -13632,6 +13831,7 @@ export function Conversation(props: ConversationProps) {
                       if (event.delta === undefined || event.delta === 0) return;
                       historyDirection = event.delta > 0 ? 'after' : 'before';
                       if (historyDirection === 'before') {
+                        previewSettledAtEnd = false;
                         deferOlderUntilScroll = false;
                         if (nearHistoryStart()) prefetchOlder();
                       } else {
@@ -13650,8 +13850,9 @@ export function Conversation(props: ConversationProps) {
                   if (navigation()?.kind !== 'tail') cancelNavigation();
                 }}
                 onViewableItemsChange={(event) => {
+                  const items = event.viewableItems;
                   const turns = new Set<string>();
-                  const keys = event.viewableItems.map(({ item }) => {
+                  const keys = items.map(({ item }) => {
                     const turn = entryTurn(item);
                     if (turn !== null) turns.add(turn);
                     return item;
@@ -13659,7 +13860,16 @@ export function Conversation(props: ConversationProps) {
                   if (turns.size > 0) {
                     visibleTurns.set(turns);
                   }
-                  visibleRows.set(new Set(keys));
+                  reportedVisible.set(
+                    items.length > 0
+                      ? {
+                          first: items[0]!.index,
+                          last: items.at(-1)!.index,
+                          count: untracked(historyList).length,
+                          keys,
+                        }
+                      : null,
+                  );
                   changedReadExposure();
                   turnToc.onVisibleRowsChange(keys);
                 }}
@@ -13720,9 +13930,15 @@ export function Conversation(props: ConversationProps) {
                     if (jumpDirection === 'before') deferOlderUntilScroll = false;
                   }
                   if (scrolled && movement < 0) {
+                    previewSettledAtEnd = false;
                     pausedAtUnread = false;
                     if (distance > historyEndTolerance) historyFollowPaused.set(true);
                   } else if (scrolled && movement > 0) resumeHistoryAtEnd(offset);
+                  else
+                    reconcilePausedAtEnd(
+                      distance,
+                      scrolled ? historyEndTolerance : historyFollowThreshold,
+                    );
                   const effectiveDelta = scrolled ? movement : offset - previousOffset;
                   if (historyDirection === null) fillReadingViewport();
                   else if (

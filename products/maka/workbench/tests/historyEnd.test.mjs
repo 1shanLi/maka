@@ -24,6 +24,7 @@ import {
   createHistoryPagingJump,
   historyJumpDirection,
   historyScrollMovement,
+  resolveVisibleKeys,
 } from '../../../../plugins/agent/conversations/ui/historyEnd.ts';
 
 test('an elastic pull signals its edge without reversing direction on rebound', () => {
@@ -168,4 +169,33 @@ test('programmatic scrollToBlock with zero delta.y records direction from offset
   assert.equal(jump.resolve(20), null);
   assert.equal(historyJumpDirection(200, 200.4), null);
   assert.equal(historyJumpDirection(200, 600), 'after');
+});
+
+test('onLayout and onContentSizeChange return the measured end distance once known', () => {
+  const list = conversation();
+  assert.equal(list.measuredDistance(), null);
+  assert.equal(list.onLayout(size), null);
+  assert.equal(list.measuredDistance(), null);
+  assert.equal(list.onContentSizeChange(700), 300);
+  assert.equal(list.measuredDistance(), 300);
+  list.onScroll(scroll);
+  assert.equal(list.measuredDistance(), 200);
+  assert.equal(list.onLayout({ width: 800, height: 600 }), 0);
+  assert.equal(list.measuredDistance(), 0);
+  assert.equal(list.onContentSizeChange(900), 200);
+  assert.equal(list.measuredDistance(), 200);
+  assert.equal(list.onLayout({ width: 600, height: 600 }), null);
+  assert.equal(list.measuredDistance(), null);
+});
+
+test('resolveVisibleKeys refreshes same-length in-place replacements without shifting on prepends', () => {
+  const report = { first: 2, last: 3, count: 4, keys: ['m-3', 'working'] };
+  const replaced = ['m-1', 'm-2', 'm-3', 'm-4'];
+  assert.deepEqual([...resolveVisibleKeys(report, replaced)], ['m-3', 'm-4']);
+
+  // Length changed (e.g. older rows prepended before native commit): keep reported keys.
+  const prepended = ['old-1', 'old-2', 'm-1', 'm-2', 'm-3', 'working'];
+  assert.deepEqual([...resolveVisibleKeys(report, prepended)], ['m-3', 'working']);
+
+  assert.deepEqual([...resolveVisibleKeys(null, replaced)], []);
 });

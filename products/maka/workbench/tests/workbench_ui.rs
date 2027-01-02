@@ -56,6 +56,8 @@ mod desktop_restart_menus;
 mod dictation_polish_undo;
 #[path = "workbench_ui/dictation_settings_page.rs"]
 mod dictation_settings_page;
+#[path = "workbench_ui/direct_unread_open.rs"]
+mod direct_unread_open;
 #[path = "workbench_ui/docx_document_viewer.rs"]
 mod docx_document_viewer;
 #[path = "workbench_ui/frontend_list_parse.rs"]
